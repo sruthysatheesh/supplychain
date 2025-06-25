@@ -1,7 +1,7 @@
 "use client";
 import { useState } from 'react';
 import Link from 'next/link';
-import collectionPointsData from './collectionPoints.json';
+import collectionPointsData from './collectionPoints.json';// import { collectionPoints } from '../../lib/locations';
 
 export default function CollectionPoints() {
   const [searchTerm, setSearchTerm] = useState('');

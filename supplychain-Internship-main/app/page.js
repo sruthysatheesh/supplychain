@@ -1,8 +1,98 @@
+"use client"; // 1. Add this directive to make it a Client Component
+
 import Image from "next/image"
 import Link from "next/link"
+import React, { useState } from 'react';
+import { Eye, EyeOff, User, Lock, ChevronDown } from 'lucide-react';
+import { useRouter } from 'next/navigation'; // 2. Change the import path
 
 
 export default function Home() {
+  const router = useRouter();
+
+
+
+  const [formData, setFormData] = useState({
+    email: '',
+    password: '',
+    role: ''
+  });
+  const [showPassword, setShowPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const roles = [
+    { value: 'farmer', label: 'Farmer' },
+    { value: 'warehouse', label: 'Warehouse' },
+    { value: 'processing-unit', label: 'Processing Unit' },
+    { value: 'customer', label: 'Customer' },
+    { value: 'collection-point', label: 'Collection Point' },
+    { value: 'admin', label: 'Admin' }
+  ];
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: value
+    }));
+    // Clear error when user starts typing
+    if (error) setError('');
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setIsLoading(true);
+    setError('');
+
+    // Basic validation
+    if (!formData.email || !formData.password || !formData.role) {
+      setError('Please fill in all fields');
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      // Simulate API call
+      const response = await fetch('/api/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(formData),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        // Store token in localStorage (in real app)
+        localStorage.setItem('agrichain_token', data.token);
+        
+        // Redirect based on role
+        const dashboardRoutes = {
+          'farmer': '/farmer-dashboard',
+          'warehouse': '/warehouse-dashboard',
+          'processing-unit': '/processing-dashboard',
+          'customer': '/customer-dashboard',
+          'collection-point': '/collection-point',
+          'admin': '/admin-dashboard'
+        };
+        
+        // In a real Next.js app, you'd use router.push()
+        console.log(`Redirecting to: ${dashboardRoutes[formData.role]}`);
+        alert(`Login successful! Redirecting to ${dashboardRoutes[formData.role]}`);
+        router.push(dashboardRoutes[formData.role]);
+      } else {
+        setError(data.message || 'Login failed');
+      }
+    } catch (err) {
+      setError('Network error. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+
   return (
     <div className="flex flex-col min-h-screen">
       {/* Header */}
@@ -93,6 +183,159 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+<section>
+      <div className="min-h-screen bg-gradient-to-br from-green-50 to-white flex items-center justify-center p-4">
+      {/* Background Pattern */}
+      <div className="absolute inset-0 opacity-5">
+        <div className="absolute inset-0" style={{
+          backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23059669' fill-opacity='0.1'%3E%3Ccircle cx='30' cy='30' r='2'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
+          backgroundSize: '60px 60px'
+        }}></div>
+      </div>
+
+      <div className="w-full max-w-md relative">
+        {/* Logo/Brand Section */}
+        <div className="text-center mb-8">
+          <div className="w-16 h-16 bg-green-600 rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg">
+            <div className="w-8 h-8 bg-white rounded-full flex items-center justify-center">
+              <div className="w-4 h-4 bg-green-600 rounded-sm"></div>
+            </div>
+          </div>
+          <h1 className="text-3xl font-bold text-gray-800 mb-2">AgriChain</h1>
+          <p className="text-gray-600">Supply Chain Management Platform</p>
+        </div>
+
+        {/* Login Form */}
+        <div className="bg-white rounded-2xl shadow-xl p-8 border border-gray-100">
+          <div className="mb-6">
+            <h2 className="text-2xl font-semibold text-gray-800 mb-2">Welcome Back</h2>
+            <p className="text-gray-600">Please sign in to your account</p>
+          </div>
+
+          {error && (
+            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+              {error}
+            </div>
+          )}
+
+          <div className="space-y-6">
+            {/* Email Field */}
+            <div>
+              <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
+                Email Address
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <User className="h-5 w-5 text-gray-400" />
+                </div>
+                <input
+                  type="email"
+                  id="email"
+                  name="email"
+                  value={formData.email}
+                  onChange={handleInputChange}
+                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-colors"
+                  placeholder="Enter your email"
+                  required
+                />
+              </div>
+            </div>
+
+            {/* Password Field */}
+            <div>
+              <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
+                Password
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <Lock className="h-5 w-5 text-gray-400" />
+                </div>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  id="password"
+                  name="password"
+                  value={formData.password}
+                  onChange={handleInputChange}
+                  className="w-full pl-10 pr-12 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-colors"
+                  placeholder="Enter your password"
+                  required
+                />
+                <button
+                  type="button"
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center"
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-5 w-5 text-gray-400 hover:text-gray-600" />
+                  ) : (
+                    <Eye className="h-5 w-5 text-gray-400 hover:text-gray-600" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Role Selection */}
+            <div>
+              <label htmlFor="role" className="block text-sm font-medium text-gray-700 mb-2">
+                Select Your Role
+              </label>
+              <div className="relative">
+                <select
+                  id="role"
+                  name="role"
+                  value={formData.role}
+                  onChange={handleInputChange}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-colors appearance-none bg-white"
+                  required
+                >
+                  <option value="">Choose your role...</option>
+                  {roles.map((role) => (
+                    <option key={role.value} value={role.value}>
+                      {role.label}
+                    </option>
+                  ))}
+                </select>
+                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                  <ChevronDown className="h-5 w-5 text-gray-400" />
+                </div>
+              </div>
+            </div>
+
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={isLoading}
+              onClick={handleSubmit}
+              className="w-full bg-green-600 hover:bg-green-700 disabled:bg-green-400 text-white font-semibold py-3 px-4 rounded-lg transition-colors duration-200 flex items-center justify-center space-x-2 shadow-lg hover:shadow-xl"
+            >
+              {isLoading ? (
+                <>
+                  <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
+                  <span>Signing In...</span>
+                </>
+              ) : (
+                <span>Sign In</span>
+              )}
+            </button>
+          </div>
+
+          {/* Additional Links */}
+          <div className="mt-6 text-center">
+            <a href="#" className="text-sm text-green-600 hover:text-green-700 font-medium">
+              Forgot your password?
+            </a>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="mt-8 text-center text-sm text-gray-600">
+          <p>Secure • Compliant • Sustainable</p>
+          <p className="mt-2">© 2024 AgriChain. All rights reserved.</p>
+        </div>
+      </div>
+    </div>
+</section>
 
       {/* Features Section */}
       <section className="bg-white py-16">
