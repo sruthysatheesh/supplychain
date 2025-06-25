@@ -1,12 +1,15 @@
 "use client";
 import { useState } from 'react';
 import Link from 'next/link';
-// import { collectionPoints } from '../../lib/locations';
+import collectionPointsData from './collectionPoints.json';// import { collectionPoints } from '../../lib/locations';
 
 export default function CollectionPoints() {
-  const [selectedPoint, setSelectedPoint] = useState(collectionPoints[0]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedPoint, setSelectedPoint] = useState(null);
   const [showAddForm, setShowAddForm] = useState(false);
+  // Initialize state with the imported JSON data
+  const [collectionPoints, setCollectionPoints] = useState(collectionPointsData);
+  
   const [newPoint, setNewPoint] = useState({
     name: '',
     location: '',
@@ -17,7 +20,8 @@ export default function CollectionPoints() {
     days: 'Monday to Saturday',
     distance: '0.5',
     facilities: ['Parking', 'Storage'],
-    products: []
+    products: [],
+    coordinates: [0, 0]
   });
 
   const [newProduct, setNewProduct] = useState({
@@ -35,11 +39,20 @@ export default function CollectionPoints() {
   );
 
   const handleAddPoint = () => {
-    collectionPoints.push({
+    const newCoordinates = selectedPoint 
+      ? [selectedPoint.coordinates[0] + 0.01, selectedPoint.coordinates[1] + 0.01]
+      : [0, 0];
+
+    const pointToAdd = {
       ...newPoint,
       id: `point-${collectionPoints.length + 1}`,
-      coordinates: [selectedPoint.coordinates[0] + 0.01, selectedPoint.coordinates[1] + 0.01]
-    });
+      coordinates: newCoordinates
+    };
+
+    // Update the state with the new point
+    setCollectionPoints([...collectionPoints, pointToAdd]);
+    
+    // Reset the form
     setShowAddForm(false);
     setNewPoint({
       name: '',
@@ -51,10 +64,18 @@ export default function CollectionPoints() {
       days: 'Monday to Saturday',
       distance: '0.5',
       facilities: ['Parking', 'Storage'],
-      products: []
+      products: [],
+      coordinates: [0, 0]
     });
   };
 
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setNewPoint(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
   const handleAddProduct = () => {
     if (!newProduct.name || !newProduct.quantity || !newProduct.price) return;
     
