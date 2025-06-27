@@ -2,11 +2,12 @@ import nextConnect from 'next-connect';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { connectToDatabase } from '../../lib/mongodb';
 
 // Ensure uploads folder exists
-const uploadDir = path.join(process.cwd(), 'uploads');
+const uploadDir = path.join(process.cwd(), 'public/uploads'); 
 if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir);
+  fs.mkdirSync(uploadDir, { recursive: true });
 }
 
 // Multer setup
@@ -31,38 +32,65 @@ const handler = nextConnect({
 
 handler.use(upload.array('certificates'));
 
-handler.post((req, res) => {
-  const {
-    farmName,
-    farmingType,
-    farmDescription,
-    country,
-    region,
-    address,
-    coordinates,
-    walletAddress,
-    organicCertified,
-    fairtradeCertified,
-    otherCertification,
-    certificationDetails,
-    dataSharing,
-    termsAgreement,
-  } = req.body;
+handler.post(async (req, res) => {
+  try {
+    const {
+      farmName,
+      farmingType,
+      farmDescription,
+      country,
+      region,
+      address,
+      coordinates,
+      walletAddress,
+      organicCertified,
+      fairtradeCertified,
+      otherCertification,
+      certificationDetails,
+      dataSharing,
+      termsAgreement,
+    } = req.body;
 
-  const uploadedFileNames = req.files.map((file) => file.filename);
+    const uploadedFilePaths = req.files.map((file) => `/uploads/${file.filename}`);
 
-  console.log('Form Data:', req.body);
-  console.log('Uploaded Files:', uploadedFileNames);
+    const { db } = await connectToDatabase('farm-registrations');
 
-  res.status(200).json({ message: 'Farm registered successfully!' });
+    const newFarm = {
+      farmName,
+      farmingType,
+      farmDescription,
+      country,
+      region,
+      address,
+      coordinates,
+      walletAddress,
+      organicCertified: organicCertified === 'true',
+      fairtradeCertified: fairtradeCertified === 'true',
+      otherCertification: otherCertification === 'true',
+      certificationDetails,
+      dataSharing,
+      termsAgreement: termsAgreement === 'true',
+      certificateFiles: uploadedFilePaths,
+      createdAt: new Date(),
+    };
+
+    const result = await db.collection('farms').insertOne(newFarm);
+
+    res.status(200).json({
+      message: 'Farm registered successfully!',
+      id: result.insertedId,
+    });
+  } catch (error) {
+    console.error('registration error:', error);
+    res.status(500).json({ message: 'Internal server error' });
+  }
 });
 
-// ✅ This is now the correct ESM export
-export default handler;
-
-// ✅ Required for file upload with FormData
 export const config = {
   api: {
-    bodyParser: false,
+    bodyParser: false, 
   },
 };
+
+export default handler;
+
