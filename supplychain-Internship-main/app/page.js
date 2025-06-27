@@ -127,7 +127,7 @@ export default function Home() {
             <Link href="/features" className="text-sm font-medium">
               Features
             </Link>
-            <button className="bg-black text-white hover:bg-gray-800 rounded-full px-6">Dashboard</button>
+            <button className="bg-black text-white hover:bg-gray-800 rounded-full px-6">Admin</button>
           </nav>
           <button className="md:hidden">
             <svg

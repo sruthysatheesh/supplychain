@@ -1,6 +1,77 @@
+"use client"
 import Link from "next/link";
+import { useRef, useState } from 'react';
 
 export default function RegisterFarm() {
+
+  const fileInputRef = useRef(null);
+  const [files, setFiles] = useState([]);
+
+  const handleFileChange = (e) => {
+    const selectedFiles = Array.from(e.target.files);
+    const uniqueFiles = selectedFiles.filter(
+      (file) => !files.find((f) => f.name === file.name)
+    );
+    setFiles([...files, ...uniqueFiles]);
+  };
+
+  const removeFile = (name) => {
+    const updatedFiles = files.filter((file) => file.name !== name);
+    setFiles(updatedFiles);
+  };
+
+
+    const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    const form = e.target;
+    const formData = new FormData();
+
+    // Collect text inputs
+    formData.append('farmName', form["farm-name"].value);
+    formData.append('farmingType', form["farming-type"].value);
+    formData.append('farmDescription', form["farm-description"].value);
+    formData.append('country', form["country"].value);
+    formData.append('region', form["region"].value);
+    formData.append('address', form["address"].value);
+    formData.append('coordinates', form["coordinates"].value);
+    formData.append('walletAddress', form["wallet-address"].value);
+
+    // Checkboxes
+    formData.append('organicCertified', form["organic-certified"].checked);
+    formData.append('fairtradeCertified', form["fairtrade-certified"].checked);
+    formData.append('otherCertification', form["other-certification"].checked);
+    formData.append('certificationDetails', form["certification-details"].value);
+
+    // Radio buttons
+    formData.append('dataSharing', form["data-sharing"].value);
+    formData.append('termsAgreement', form["terms-agreement"].checked);
+
+    // Append files
+    files.forEach((file) => {
+      formData.append('certificates', file);
+    });
+
+    try {
+      const res = await fetch('/api/register-farm', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (res.ok) {
+      const result = await res.json();
+      alert("Farm registered successfully!");
+    } else {
+      const text = await res.text(); // fallback to text to catch HTML
+      console.error('Server Error:', res.status);
+    }
+    } catch (err) {
+      console.error(err);
+      alert("Something went wrong.");
+    }
+  };
+
+
   return (
     <div className="flex flex-col min-h-screen">
       {/* Header - Same as Dashboard */}
@@ -97,7 +168,7 @@ export default function RegisterFarm() {
           <div className="bg-green-50 p-8 rounded-xl shadow-sm border border-green-100">
             <h2 className="text-2xl font-bold text-gray-900 mb-6">Farm Information</h2>
             
-            <form className="space-y-6">
+            <form className="space-y-6 "onSubmit={handleSubmit} encType="multipart/form-data">
               {/* Farm Details */}
               <div className="space-y-4">
                 <h3 className="text-lg font-semibold text-gray-800 border-b pb-2">Basic Information</h3>
@@ -272,6 +343,51 @@ export default function RegisterFarm() {
                     />
                   </div>
                 </div>
+      <div className="mb-6">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Upload Certificate(s) <span className="text-red-500">*</span>
+            </label>
+
+            {/* File input + Choose button */}
+            <div className="flex items-center gap-3 mb-3">
+              <input
+                type="file"
+                ref={fileInputRef}
+                id="certificate"
+                name="certificate"
+                accept=".pdf,.jpg,.jpeg,.png"
+                multiple
+                className="hidden"
+                onChange={handleFileChange}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="px-4 py-2 bg-amber-600 text-white text-sm rounded-lg hover:bg-amber-700 transition"
+              >
+                Choose File(s)
+              </button>
+            </div>
+
+            {/* Display each selected file */}
+            <div className="space-y-2">
+              {files.map((file) => (
+                <div
+                  key={file.name}
+                  className="flex items-center justify-between bg-gray-100 px-4 py-2 rounded-md text-sm text-gray-700"
+                >
+                  <span>{file.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeFile(file.name)}
+                    className="text-red-500 hover:transform hover:scale-x-150 h-10 w-10 text-sm"
+                  >
+                    x
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
               </div>
               
               {/* Blockchain Options */}
