@@ -29,7 +29,7 @@ const handler = nextConnect({
     res.status(405).json({ error: `Method '${req.method}' Not Allowed` });
   },
 });
-
+ 
 handler.use(upload.array('certificates'));
 
 handler.post(async (req, res) => {
@@ -72,6 +72,8 @@ handler.post(async (req, res) => {
       termsAgreement: termsAgreement === 'true',
       certificateFiles: uploadedFilePaths,
       createdAt: new Date(),
+      approval: 'false',
+      note:''
     };
 
     const result = await db.collection('farms').insertOne(newFarm);
