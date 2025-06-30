@@ -132,29 +132,18 @@ export default function AdminPage() {
   const [isDeclineDialogOpen, setIsDeclineDialogOpen] = useState(false)
   const [selectedForDecline, setSelectedForDecline] = useState(null)
 
-  // Filter registrations based on search and status
+
   useEffect(() => {
-    let filtered = registrations
+     const fetchFarms = async()=>{
+      const res = await fetch('/api/register-admin', {
+        method: 'GET',
+      }); // Call on page load
+      const json = await res.json(); // ✅ Convert response to JSON
+      console.log(json.text);
+    };
+    fetchFarms();
 
-    // Filter by search term
-    if (searchTerm) {
-      filtered = filtered.filter(
-        (reg) =>
-          reg.farmName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          reg.ownerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          reg.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          reg.location.toLowerCase().includes(searchTerm.toLowerCase()),
-      )
-    }
-
-    // Filter by status
-    if (statusFilter !== "all") {
-      filtered = filtered.filter((reg) => reg.status === statusFilter)
-    }
-
-    setFilteredRegistrations(filtered)
-  }, [searchTerm, statusFilter, registrations])
-
+},[]);
   const handleApprove = (id) => {
     setRegistrations((prev) => prev.map((reg) => (reg.id === id ? { ...reg, status: "approved" } : reg)))
   }

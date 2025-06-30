@@ -1,6 +1,6 @@
 "use client"
 import Link from "next/link";
-import { useRef, useState } from 'react';
+import { useRef, useState,useEffect } from 'react';
 import Navbar from "../../components/Navbar/page.js"
 
 export default function RegisterFarm() {
