@@ -122,8 +122,8 @@ const mockRegistrations = [
 
 
 export default function AdminPage() {
-  const [registrations, setRegistrations] = useState(mockRegistrations)
-  const [filteredRegistrations, setFilteredRegistrations] = useState(mockRegistrations)
+  const [registrations, setRegistrations] = useState([])
+  const [filteredRegistrations, setFilteredRegistrations] = useState(registrations)
   const [selectedRegistration, setSelectedRegistration] = useState(null)
   const [searchTerm, setSearchTerm] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
@@ -132,7 +132,6 @@ export default function AdminPage() {
   const [isDeclineDialogOpen, setIsDeclineDialogOpen] = useState(false)
   const [selectedForDecline, setSelectedForDecline] = useState(null)
 
-
   useEffect(() => {
      const fetchFarms = async()=>{
       const res = await fetch('/api/register-admin', {
@@ -140,6 +139,7 @@ export default function AdminPage() {
       }); // Call on page load
       const json = await res.json(); // ✅ Convert response to JSON
       console.log(json.text);
+      setRegistrations(json.text);
     };
     fetchFarms();
 
@@ -186,8 +186,8 @@ export default function AdminPage() {
     }
   }
 
-  const getStatusCount = (status) => {
-    return registrations.filter((reg) => reg.status === status).length
+  const getStatusCount = (value) => {
+      return registrations.filter(reg => reg.approval === value).length;
   }
 
   const exportToCSV = () => {
@@ -213,7 +213,7 @@ export default function AdminPage() {
     a.click()
     window.URL.revokeObjectURL(url)
   }
-
+  console.log(filteredRegistrations)
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
@@ -248,7 +248,7 @@ export default function AdminPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-gray-600">Approved</p>
-                <p className="text-3xl font-bold text-green-600 mt-2">{getStatusCount("approved")}</p>
+                <p className="text-3xl font-bold text-green-600 mt-2">{getStatusCount("true")}</p>
               </div>
               <div className="p-3 bg-green-100 rounded-lg">
                 <CheckCircle className="h-6 w-6 text-green-600" />
@@ -259,7 +259,7 @@ export default function AdminPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-gray-600">Declined</p>
-                <p className="text-3xl font-bold text-red-600 mt-2">{getStatusCount("declined")}</p>
+                <p className="text-3xl font-bold text-red-600 mt-2">{getStatusCount("false")}</p>
               </div>
               <div className="p-3 bg-red-100 rounded-lg">
                 <XCircle className="h-6 w-6 text-red-600" />
@@ -333,13 +333,13 @@ export default function AdminPage() {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {filteredRegistrations.map((registration) => (
-                  <tr key={registration.id} className="hover:bg-gray-50 transition-colors">
+                {registrations.map((registration) => (
+                  <tr key={registration._id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div>
                         <div className="text-sm font-medium text-gray-900">{registration.farmName}</div>
                         <div className="text-sm text-gray-500">
-                          {registration.farmSize} • {registration.cropTypes.join(", ")}
+                          {registration.address} • {registration.region}• {registration.country}
                         </div>
                       </div>
                     </td>
@@ -349,11 +349,11 @@ export default function AdminPage() {
                         <div className="text-sm text-gray-500">{registration.email}</div>
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{registration.location}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{registration.coordinates}</td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {new Date(registration.registrationDate).toLocaleDateString()}
+                      {new Date(registration.createdAt).toLocaleDateString()}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">{getStatusBadge(registration.status)}</td>
+                    <td className="px-6 py-4 whitespace-nowrap">{getStatusBadge(registration.approval)}</td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                       <div className="flex items-center gap-2">
                         <button
@@ -470,52 +470,58 @@ export default function AdminPage() {
                 </div>
 
                 {/* Farm Details */}
-                <div className="bg-gray-50 rounded-lg p-4">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-                    <Building className="w-4 h-4" />
-                    Farm Details
-                  </h3>
-                  <div className="space-y-3">
-                    <div>
-                      <label className="text-sm font-medium text-gray-500">Farm Size</label>
-                      <p className="text-sm text-gray-900">{selectedRegistration.farmSize}</p>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-500">Crop Types</label>
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {selectedRegistration.cropTypes.map((crop, index) => (
-                          <span
-                            key={index}
-                            className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800"
-                          >
-                            {crop}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-500">Annual Production</label>
-                      <p className="text-sm text-gray-900">{selectedRegistration.annualProduction}</p>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-500">Employee Count</label>
-                      <p className="text-sm text-gray-900">{selectedRegistration.employeeCount} employees</p>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-500">Certifications</label>
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {selectedRegistration.certifications.map((cert, index) => (
-                          <span
-                            key={index}
-                            className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800"
-                          >
-                            {cert}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
+<div className="bg-gray-50 rounded-lg p-4">
+  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+    <Building className="w-4 h-4" />
+    Farm Details
+  </h3>
+  <div className="space-y-3">
+    <div>
+      <label className="text-sm font-medium text-gray-500">Farm Size</label>
+      <p className="text-sm text-gray-900">{selectedRegistration?.farmSize || "N/A"}</p>
+    </div>
+
+    <div>
+      <label className="text-sm font-medium text-gray-500">Crop Types</label>
+      <div className="flex flex-wrap gap-1 mt-1">
+         <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+        {selectedRegistration?.farmingType || "Not specified"}
+        </span>
+      </div>
+    </div>
+
+    <div>
+      <label className="text-sm font-medium text-gray-500">Annual Production</label>
+      <p className="text-sm text-gray-900">{selectedRegistration?.annualProduction || "N/A"}</p>
+    </div>
+
+    <div>
+      <label className="text-sm font-medium text-gray-500">Employee Count</label>
+      <p className="text-sm text-gray-900">
+        {selectedRegistration?.employeeCount || 0} employees
+      </p>
+    </div>
+
+    <div>
+      <label className="text-sm font-medium text-gray-500">Certifications</label>
+      <div className="flex flex-wrap gap-1 mt-1">
+        {Array.isArray(selectedRegistration?.certifications) ? (
+          selectedRegistration.certifications.map((cert, index) => (
+            <span
+              key={index}
+              className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800"
+            >
+              {cert}
+            </span>
+          ))
+        ) : (
+          <span className="text-sm text-gray-500 italic">No certifications</span>
+        )}
+      </div>
+    </div>
+  </div>
+</div>
+
 
                 {/* Description */}
                 <div className="md:col-span-2 bg-gray-50 rounded-lg p-4">
@@ -530,7 +536,7 @@ export default function AdminPage() {
                     Submitted Documents
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {selectedRegistration.documents.map((doc, index) => (
+                    {/* {selectedRegistration.documents.map((doc, index) => (
                       <div key={index} className="flex items-center gap-2 p-3 bg-white border rounded-lg">
                         <FileText className="w-4 h-4 text-blue-600" />
                         <span className="text-sm font-medium flex-1">{doc}</span>
@@ -538,7 +544,7 @@ export default function AdminPage() {
                           <Download className="w-3 h-3 text-gray-500" />
                         </button>
                       </div>
-                    ))}
+                    ))} */}
                   </div>
                 </div>
 

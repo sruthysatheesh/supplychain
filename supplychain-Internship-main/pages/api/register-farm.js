@@ -72,7 +72,7 @@ handler.post(async (req, res) => {
       termsAgreement: termsAgreement === 'true',
       certificateFiles: uploadedFilePaths,
       createdAt: new Date(),
-      approval: 'false',
+      approval: 'pending',
       note:''
     };
 
