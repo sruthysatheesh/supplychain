@@ -24,101 +24,7 @@ import {
   Filter,
 } from "lucide-react"
 
-// Mock data for farm registrations
-const mockRegistrations = [
-  {
-    id: 1,
-    farmName: "Green Valley Organic Farm",
-    ownerName: "John Smith",
-    email: "john@greenvalley.com",
-    phone: "+1-555-0123",
-    location: "California, USA",
-    farmSize: "150 acres",
-    cropTypes: ["Organic Vegetables", "Fruits"],
-    registrationDate: "2024-01-15",
-    status: "pending",
-    documents: ["Certificate.pdf", "LandOwnership.pdf", "OrganicCertification.pdf"],
-    description:
-      "Organic farm specializing in sustainable vegetable and fruit production with 20+ years of experience.",
-    coordinates: { lat: 36.7783, lng: -119.4179 },
-    annualProduction: "500 tons",
-    certifications: ["USDA Organic", "Fair Trade"],
-    employeeCount: 25,
-  },
-  {
-    id: 2,
-    farmName: "Sunrise Dairy Farm",
-    ownerName: "Maria Garcia",
-    email: "maria@sunrisedairy.com",
-    phone: "+1-555-0124",
-    location: "Wisconsin, USA",
-    farmSize: "300 acres",
-    cropTypes: ["Dairy", "Hay"],
-    registrationDate: "2024-01-12",
-    status: "approved",
-    documents: ["DairyLicense.pdf", "HealthCertificate.pdf"],
-    description: "Family-owned dairy farm with sustainable practices and high-quality milk production.",
-    coordinates: { lat: 44.2619, lng: -72.5806 },
-    annualProduction: "2M gallons milk",
-    certifications: ["Grade A Dairy", "Animal Welfare Approved"],
-    employeeCount: 15,
-  },
-  {
-    id: 3,
-    farmName: "Mountain View Ranch",
-    ownerName: "Robert Johnson",
-    email: "rob@mountainview.com",
-    phone: "+1-555-0125",
-    location: "Montana, USA",
-    farmSize: "1200 acres",
-    cropTypes: ["Cattle", "Wheat"],
-    registrationDate: "2024-01-10",
-    status: "declined",
-    documents: ["RanchLicense.pdf"],
-    description: "Large cattle ranch with wheat production, focusing on sustainable grazing practices.",
-    coordinates: { lat: 47.0527, lng: -109.6333 },
-    annualProduction: "800 cattle, 1000 tons wheat",
-    certifications: ["Grass Fed Beef"],
-    employeeCount: 40,
-    declineReason: "Incomplete documentation - missing environmental impact assessment",
-  },
-  {
-    id: 4,
-    farmName: "Coastal Citrus Grove",
-    ownerName: "Lisa Chen",
-    email: "lisa@coastalcitrus.com",
-    phone: "+1-555-0126",
-    location: "Florida, USA",
-    farmSize: "80 acres",
-    cropTypes: ["Citrus Fruits"],
-    registrationDate: "2024-01-08",
-    status: "pending",
-    documents: ["CitrusPermit.pdf", "WaterRights.pdf"],
-    description: "Specialized citrus farm producing premium oranges, lemons, and grapefruits for export.",
-    coordinates: { lat: 27.9506, lng: -82.4572 },
-    annualProduction: "300 tons citrus",
-    certifications: ["Global GAP"],
-    employeeCount: 12,
-  },
-  {
-    id: 5,
-    farmName: "Prairie Wind Grain Farm",
-    ownerName: "David Miller",
-    email: "david@prairiewind.com",
-    phone: "+1-555-0127",
-    location: "Kansas, USA",
-    farmSize: "800 acres",
-    cropTypes: ["Corn", "Soybeans", "Wheat"],
-    registrationDate: "2024-01-05",
-    status: "approved",
-    documents: ["GrainLicense.pdf", "SoilTest.pdf", "InsuranceDoc.pdf"],
-    description: "Large-scale grain production farm using precision agriculture and sustainable farming methods.",
-    coordinates: { lat: 38.5767, lng: -92.1735 },
-    annualProduction: "2000 tons grain",
-    certifications: ["Sustainable Agriculture"],
-    employeeCount: 8,
-  },
-]
+
 
 
 export default function AdminPage() {
@@ -142,19 +48,41 @@ export default function AdminPage() {
       setRegistrations(json.text);
     };
     fetchFarms();
-
 },[]);
-  const handleApprove = (id) => {
+  const updateStatus= async(id,status,note)=>{
+    const res =await fetch ("/api/register-admin",{
+      method:'PATCH',
+      headers: {
+      'Content-Type': 'application/json',
+    },
+    body:JSON.stringify({id,status,note}),
+    });
+    if(res.ok){
+      alert("status updated")
+    }
+    else{
+      alert("error updating status")
+    }
+  };
+
+  const handleApprove =async (id) => {
     setRegistrations((prev) => prev.map((reg) => (reg.id === id ? { ...reg, status: "approved" } : reg)))
+    console.log("approved")
+    await updateStatus(id,"approved")
   }
 
-  const handleDecline = (id, reason) => {
+  const handleDecline =async (id, reason) => {
     setRegistrations((prev) =>
       prev.map((reg) => (reg.id === id ? { ...reg, status: "declined", declineReason: reason } : reg)),
     )
+    
     setDeclineReason("")
     setIsDeclineDialogOpen(false)
     setSelectedForDecline(null)
+    console.log(reason)
+    console.log(declineReason)
+    await updateStatus(id,"declined",declineReason)
+
   }
 
   const getStatusBadge = (status) => {
@@ -248,7 +176,7 @@ export default function AdminPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-gray-600">Approved</p>
-                <p className="text-3xl font-bold text-green-600 mt-2">{getStatusCount("true")}</p>
+                <p className="text-3xl font-bold text-green-600 mt-2">{getStatusCount("approved")}</p>
               </div>
               <div className="p-3 bg-green-100 rounded-lg">
                 <CheckCircle className="h-6 w-6 text-green-600" />
@@ -259,7 +187,7 @@ export default function AdminPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-gray-600">Declined</p>
-                <p className="text-3xl font-bold text-red-600 mt-2">{getStatusCount("false")}</p>
+                <p className="text-3xl font-bold text-red-600 mt-2">{getStatusCount("declined")}</p>
               </div>
               <div className="p-3 bg-red-100 rounded-lg">
                 <XCircle className="h-6 w-6 text-red-600" />
@@ -369,7 +297,7 @@ export default function AdminPage() {
                         {registration.status === "pending" && (
                           <>
                             <button
-                              onClick={() => handleApprove(registration.id)}
+                              onClick={() => handleApprove(registration._id)}
                               className="inline-flex items-center px-3 py-1.5 border border-transparent rounded-md text-xs font-medium text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition-colors"
                             >
                               <CheckCheck className="w-3 h-3 mr-1" />
@@ -459,12 +387,12 @@ export default function AdminPage() {
                       <label className="text-sm font-medium text-gray-500">Registration Date</label>
                       <p className="text-sm text-gray-900 flex items-center gap-1">
                         <Calendar className="w-3 h-3" />
-                        {new Date(selectedRegistration.registrationDate).toLocaleDateString()}
+                        {new Date(selectedRegistration.createdAt).toLocaleDateString()}
                       </p>
                     </div>
                     <div>
                       <label className="text-sm font-medium text-gray-500">Status</label>
-                      <div className="mt-1">{getStatusBadge(selectedRegistration.status)}</div>
+                      <div className="mt-1">{getStatusBadge(selectedRegistration.approval)}</div>
                     </div>
                   </div>
                 </div>
@@ -504,30 +432,31 @@ export default function AdminPage() {
 
     <div>
       <label className="text-sm font-medium text-gray-500">Certifications</label>
-      <div className="flex flex-wrap gap-1 mt-1">
-        {Array.isArray(selectedRegistration?.certifications) ? (
-          selectedRegistration.certifications.map((cert, index) => (
-            <span
-              key={index}
-              className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800"
-            >
-              {cert}
-            </span>
-          ))
-        ) : (
-          <span className="text-sm text-gray-500 italic">No certifications</span>
-        )}
-      </div>
-    </div>
-  </div>
-</div>
+        <div className="flex flex-wrap gap-1 mt-1">
+              <span
+                className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800"
+              >
+                {selectedRegistration.organicCertified && <span>Organic Certified</span>}
+                {selectedRegistration.fairtradeCertified && <span>Fairtrade Certified</span>}
+                {selectedRegistration.otherCertification && <span>Other Certification</span>}
+
+                {!selectedRegistration.organicCertified &&
+                  !selectedRegistration.fairtradeCertified &&
+                  !selectedRegistration.otherCertification && (
+                    <span>No Certifications</span>
+                )}
+                </span>
+                </div>
+              </div>
+            </div>
+          </div>
 
 
                 {/* Description */}
-                <div className="md:col-span-2 bg-gray-50 rounded-lg p-4">
+                {/* <div className="md:col-span-2 bg-gray-50 rounded-lg p-4">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4">Description</h3>
                   <p className="text-sm text-gray-700">{selectedRegistration.description}</p>
-                </div>
+                </div> */}
 
                 {/* Documents */}
                 <div className="md:col-span-2 bg-gray-50 rounded-lg p-4">
@@ -536,36 +465,55 @@ export default function AdminPage() {
                     Submitted Documents
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {/* {selectedRegistration.documents.map((doc, index) => (
+                    {selectedRegistration.certificateFiles.map((doc, index) => (
                       <div key={index} className="flex items-center gap-2 p-3 bg-white border rounded-lg">
                         <FileText className="w-4 h-4 text-blue-600" />
-                        <span className="text-sm font-medium flex-1">{doc}</span>
-                        <button className="p-1 hover:bg-gray-100 rounded transition-colors">
-                          <Download className="w-3 h-3 text-gray-500" />
-                        </button>
+                        <span className="text-sm font-medium flex-1 truncate">{doc.split('/').pop()}</span>
+
+                        {/* View Button */}
+                        <a
+                          href={doc}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-1 hover:bg-gray-100 rounded transition-colors"
+                          title="View PDF"
+                        >
+                          <Eye className="w-4 h-4 text-gray-600" />
+                        </a>
+
+                        {/* Download Button */}
+                        <a
+                          href={doc}
+                          download
+                          className="p-1 hover:bg-gray-100 rounded transition-colors"
+                          title="Download PDF"
+                        >
+                          <Download className="w-4 h-4 text-gray-600" />
+                        </a>
                       </div>
-                    ))} */}
+                    ))}
                   </div>
+
                 </div>
 
                 {/* Decline Reason (if declined) */}
-                {selectedRegistration.status === "declined" && selectedRegistration.declineReason && (
+                {selectedRegistration.approval === "declined" && selectedRegistration.note && (
                   <div className="md:col-span-2 bg-red-50 rounded-lg p-4 border border-red-200">
                     <h3 className="text-lg font-semibold text-red-800 mb-4 flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4" />
                       Decline Reason
                     </h3>
-                    <p className="text-sm text-red-700">{selectedRegistration.declineReason}</p>
+                    <p className="text-sm text-red-700">{selectedRegistration.note}</p>
                   </div>
                 )}
               </div>
 
               <div className="flex justify-end gap-3 mt-6 pt-6 border-t border-gray-200">
-                {selectedRegistration.status === "pending" && (
+                {selectedRegistration.approval === "pending" && (
                   <>
                     <button
                       onClick={() => {
-                        handleApprove(selectedRegistration.id)
+                        handleApprove(selectedRegistration._id)
                         setIsDetailModalOpen(false)
                       }}
                       className="inline-flex items-center px-4 py-2 border border-transparent rounded-lg text-sm font-medium text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition-colors"
@@ -633,7 +581,7 @@ export default function AdminPage() {
                 Cancel
               </button>
               <button
-                onClick={() => handleDecline(selectedForDecline.id, declineReason)}
+                onClick={() => handleDecline(selectedForDecline._id, declineReason)}
                 disabled={!declineReason.trim()}
                 className="px-4 py-2 border border-transparent rounded-lg text-sm font-medium text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
