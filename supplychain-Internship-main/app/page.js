@@ -3,95 +3,133 @@
 import Image from "next/image"
 import Link from "next/link"
 import React, { useState } from 'react';
-import { Eye, EyeOff, User, Lock, ChevronDown } from 'lucide-react';
+import { Eye, EyeOff, User, Lock, ChevronDown, MapPin } from 'lucide-react';
 import { useRouter } from 'next/navigation'; // 2. Change the import path
 import Navbar from "../components/Navbar/page.js";
 
 
 export default function Home() {
   const router = useRouter();
-
-
-
-  const [formData, setFormData] = useState({
-    email: '',
-    password: '',
-    role: ''
-  });
-  const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
-
   const roles = [
-    { value: 'farmer', label: 'Farmer' },
-    { value: 'warehouse', label: 'Warehouse' },
-    { value: 'processing-unit', label: 'Processing Unit' },
-    { value: 'customer', label: 'Customer' },
-    { value: 'collection-point', label: 'Collection Point' },
-    { value: 'admin', label: 'Admin' }
+    { value: 'Farmer', label: 'Farmer' },
+    { value: 'Warehouse', label: 'Warehouse' },
+    { value: 'Processing Unit', label: 'Processing Unit' },
+    { value: 'Customer', label: 'Customer' },
+    { value: 'Collection Point', label: 'Collection Point' },
+    { value: 'Admin', label: 'Admin' }
   ];
 
+  const [isSignup, setIsSignup] = useState(true)
+  const [formData, setFormData] = useState({
+    name: '',
+    email: '',
+    password: '',
+    role: '',
+    Phone: '',
+    wallet: '',
+
+  })
+  const [showPassword, setShowPassword] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  const toggleMode = () => {
+    setIsSignup(!isSignup)
+    setError('')
+    setFormData({ name: '', email: '', password: '', role: '', Phone: '' ,wallet: ''})
+  }
+
   const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-    // Clear error when user starts typing
-    if (error) setError('');
-  };
+    const { name, value } = e.target
+    setFormData((prev) => ({ ...prev, [name]: value }))
+  }
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    setIsLoading(true);
-    setError('');
+    e.preventDefault()
+    setIsLoading(true)
+    setError('')
 
-    // Basic validation
-    if (!formData.email || !formData.password || !formData.role) {
-      setError('Please fill in all fields');
-      setIsLoading(false);
-      return;
+    const { name, email, password, role, Phone, wallet } = formData
+
+    if (!email || !password || (isSignup && (!name || !Phone || !wallet || !role))) {
+      setError('Please fill in all required fields')
+      setIsLoading(false)
+      return
     }
 
-    try {
-      // Simulate API call
-      const response = await fetch('/api/login', {
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters')
+      setIsLoading(false)
+      return
+    }
+
+  try {
+    if (isSignup) {
+      // 🔐 Signup request
+      const signupRes = await fetch('/api/auth/signup', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(formData),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password, role, Phone, wallet }),
       });
 
-      const data = await response.json();
+      const signupData = await signupRes.json();
+      if (!signupRes.ok) throw new Error(signupData.message);
 
-      if (response.ok) {
-        // Store token in localStorage (in real app)
-        localStorage.setItem('agrichain_token', data.token);
-        
-        // Redirect based on role
-        const dashboardRoutes = {
-          'farmer': '/farmer-dashboard',
-          'warehouse': '/warehouse-dashboard',
-          'processing-unit': '/processing-dashboard',
-          'customer': '/customer-dashboard',
-          'collection-point': '/collection-point',
-          'admin': '/admin-dashboard'
-        };
-        
-        // In a real Next.js app, you'd use router.push()
-        console.log(`Redirecting to: ${dashboardRoutes[formData.role]}`);
-        alert(`Login successful! Redirecting to ${dashboardRoutes[formData.role]}`);
-        router.push(dashboardRoutes[formData.role]);
-      } else {
-        setError(data.message || 'Login failed');
-      }
-    } catch (err) {
-      setError('Network error. Please try again.');
-    } finally {
-      setIsLoading(false);
+      alert('Signup successful!');
+
+      // ✅ Auto-login after signup
+      // const loginRes = await fetch('/api/auth/signin', {
+      //   method: 'POST',
+      //   headers: { 'Content-Type': 'application/json' },
+      //   body: JSON.stringify({ email, password }),
+      // });
+
+      // const loginData = await loginRes.json();
+      // if (!loginRes.ok) throw new Error(loginData.message);
+    } else {
+      // 🔐 Login request
+      const loginRes = await fetch('/api/auth/signin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, role }),
+      });
+
+      const loginData = await loginRes.json();
+      if (!loginRes.ok) throw new Error(loginData.message);
     }
-  };
+
+    // ✅ Fetch profile after login
+    const userRes = await fetch('/api/auth/me');
+    const userData = await userRes.json();
+    if (!userRes.ok) throw new Error(userData.message);
+    console.log(userData)
+
+    // 🚀 Role-based redirect
+    switch (userData.user.role) {
+      case 'admin':
+        router.push('/admin');
+        break;
+      case 'farmer':
+        router.push('/farmer-dashboard');
+        break;
+      case 'warehouse':
+        router.push('/warehouse-dashboard');
+        break;
+      case 'collection-point':
+        router.push('/collection-point');
+        break;
+      case 'processing':
+        router.push('/processing-dashboard');
+        break;
+      default:
+        router.push('/farmer-dashboard');
+    }
+  } catch (err) {
+    setError(err.message);
+  }
+
+    setIsLoading(false)
+  }
 
 
   return (
@@ -156,133 +194,202 @@ export default function Home() {
           <p className="text-gray-600">Supply Chain Management Platform</p>
         </div>
 
-        {/* Login Form */}
-        <div className="bg-white rounded-2xl shadow-xl p-8 border border-gray-100">
-          <div className="mb-6">
-            <h2 className="text-2xl font-semibold text-gray-800 mb-2">Welcome Back</h2>
-            <p className="text-gray-600">Please sign in to your account</p>
+<div className="bg-white rounded-2xl shadow-xl p-8 border border-gray-100">
+      <div className="mb-6">
+        <h2 className="text-2xl font-semibold text-gray-800 mb-2">
+          {isSignup ? 'Create Account' : 'Welcome Back'}
+        </h2>
+        <p className="text-gray-600">
+          {isSignup ? 'Please sign up to continue' : 'Please sign in to your account'}
+        </p>
+      </div>
+
+      {error && (
+        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {isSignup && (
+          <>
+            {/* Name */}
+            <div>
+              <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">
+                Full Name
+              </label>
+              <input
+                type="text"
+                id="name"
+                name="name"
+                value={formData.name}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                placeholder="Enter your name"
+                required={isSignup}
+              />
+            </div>
+
+            {/* Phone */}
+            <div>
+              <label htmlFor="Phone" className="block text-sm font-medium text-gray-700 mb-2">
+                Phone
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <MapPin className="h-5 w-5 text-gray-400" />
+                </div>
+                <input
+                  type="text"
+                  id="Phone"
+                  name="Phone"
+                  value={formData.Phone}
+                  onChange={handleInputChange}
+                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                  placeholder="Enter your Phone"
+                  required={isSignup}
+                />
+              </div>
+            </div>
+                    <div>
+          <label htmlFor="wallet" className="block text-sm font-medium text-gray-700 mb-2">
+            Wallet
+          </label>
+          <div className="relative">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <User className="h-5 w-5 text-gray-400" />
+            </div>
+            <input
+              type="wallet"
+              id="wallet"
+              name="wallet"
+              value={formData.wallet}
+              onChange={handleInputChange}
+              className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+              placeholder="Enter your wallet address"
+              required
+            />
           </div>
+        </div>
+          </>
+        )}
 
-          {error && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
-              {error}
+          <div>
+          <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
+            Email 
+          </label>
+          <div className="relative">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <User className="h-5 w-5 text-gray-400" />
             </div>
-          )}
+            <input
+              type="email"
+              id="email"
+              name="email"
+              value={formData.email}
+              onChange={handleInputChange}
+              className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+              placeholder="Enter your email"
+              required
+            />
+          </div>
+        </div>
 
-          <div className="space-y-6">
-            {/* Email Field */}
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
-                Email Address
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <User className="h-5 w-5 text-gray-400" />
-                </div>
-                <input
-                  type="email"
-                  id="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleInputChange}
-                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-colors"
-                  placeholder="Enter your email"
-                  required
-                />
-              </div>
+        
+
+
+        {/* Password */}
+        <div>
+          <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
+            Password
+          </label>
+          <div className="relative">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <Lock className="h-5 w-5 text-gray-400" />
             </div>
-
-            {/* Password Field */}
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
-                Password
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Lock className="h-5 w-5 text-gray-400" />
-                </div>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  id="password"
-                  name="password"
-                  value={formData.password}
-                  onChange={handleInputChange}
-                  className="w-full pl-10 pr-12 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-colors"
-                  placeholder="Enter your password"
-                  required
-                />
-                <button
-                  type="button"
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center"
-                  onClick={() => setShowPassword(!showPassword)}
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-5 w-5 text-gray-400 hover:text-gray-600" />
-                  ) : (
-                    <Eye className="h-5 w-5 text-gray-400 hover:text-gray-600" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Role Selection */}
-            <div>
-              <label htmlFor="role" className="block text-sm font-medium text-gray-700 mb-2">
-                Select Your Role
-              </label>
-              <div className="relative">
-                <select
-                  id="role"
-                  name="role"
-                  value={formData.role}
-                  onChange={handleInputChange}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-colors appearance-none bg-white"
-                  required
-                >
-                  <option value="">Choose your role...</option>
-                  {roles.map((role) => (
-                    <option key={role.value} value={role.value}>
-                      {role.label}
-                    </option>
-                  ))}
-                </select>
-                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-                  <ChevronDown className="h-5 w-5 text-gray-400" />
-                </div>
-              </div>
-            </div>
-
-            {/* Submit Button */}
+            <input
+              type={showPassword ? 'text' : 'password'}
+              id="password"
+              name="password"
+              value={formData.password}
+              onChange={handleInputChange}
+              className="w-full pl-10 pr-12 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+              placeholder={isSignup ? 'Create a password' : 'Enter your password'}
+              required
+            />
             <button
-              type="submit"
-              disabled={isLoading}
-              onClick={handleSubmit}
-              className="w-full bg-green-600 hover:bg-green-700 disabled:bg-green-400 text-white font-semibold py-3 px-4 rounded-lg transition-colors duration-200 flex items-center justify-center space-x-2 shadow-lg hover:shadow-xl"
+              type="button"
+              className="absolute inset-y-0 right-0 pr-3 flex items-center"
+              onClick={() => setShowPassword(!showPassword)}
             >
-              {isLoading ? (
-                <>
-                  <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
-                  <span>Signing In...</span>
-                </>
+              {showPassword ? (
+                <EyeOff className="h-5 w-5 text-gray-400 hover:text-gray-600" />
               ) : (
-                <span>Sign In</span>
+                <Eye className="h-5 w-5 text-gray-400 hover:text-gray-600" />
               )}
             </button>
           </div>
+        </div>
 
-          {/* Additional Links */}
-          <div className="mt-6 text-center">
-            <a href="#" className="text-sm text-green-600 hover:text-green-700 font-medium">
-              Forgot your password?
-            </a>
+        {/* Role */}
+
+          <div>
+            <label htmlFor="role" className="block text-sm font-medium text-gray-700 mb-2">
+              Select Your Role
+            </label>
+            <div className="relative">
+              <select
+                id="role"
+                name="role"
+                value={formData.role}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 appearance-none bg-white"
+                required
+              >
+                <option value="">Choose your role...</option>
+                {roles.map((role) => (
+                  <option key={role.value} value={role.value}>
+                    {role.label}
+                  </option>
+                ))}
+              </select>
+              <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                <ChevronDown className="h-5 w-5 text-gray-400" />
+              </div>
+            </div>
           </div>
-        </div>
 
-        {/* Footer */}
-        <div className="mt-8 text-center text-sm text-gray-600">
-          <p>Secure • Compliant • Sustainable</p>
-          <p className="mt-2">© 2024 AgriChain. All rights reserved.</p>
-        </div>
+        {/* Submit */}
+        <button
+          type="submit"
+          disabled={isLoading}
+          className="w-full bg-green-600 hover:bg-green-700 disabled:bg-green-400 text-white font-semibold py-3 px-4 rounded-lg transition-colors duration-200 flex items-center justify-center space-x-2 shadow-lg hover:shadow-xl"
+        >
+          {isLoading ? (
+            <>
+              <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
+              <span>{isSignup ? 'Signing Up...' : 'Signing In...'}</span>
+            </>
+          ) : (
+            <span>{isSignup ? 'Sign Up' : 'Sign In'}</span>
+          )}
+        </button>
+      </form>
+
+      {/* Toggle */}
+      <div className="mt-6 text-center">
+        <button
+          onClick={toggleMode}
+          className="text-sm text-green-600 hover:text-green-700 font-medium"
+        >
+          {isSignup
+            ? 'Already have an account? Sign In'
+            : "Don't have an account? Sign Up"}
+        </button>
+      </div>
+    </div>
+
+
       </div>
     </div>
 </section>
