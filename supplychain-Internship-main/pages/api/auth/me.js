@@ -17,6 +17,7 @@ export default async function handler(req, res) {
     if (!user) return res.status(404).json({ message: 'User not found' });
 
     const { password, ...userData } = user;
+    console.log("User Data:", JSON.parse(JSON.stringify(userData)));
     res.status(200).json({ user: userData });
   } catch (err) {
     console.error('JWT Error:', err.message); // helpful for debugging

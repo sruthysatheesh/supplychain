@@ -19,6 +19,8 @@ export default function Home() {
     { value: 'Admin', label: 'Admin' }
   ];
 
+  const [currentUser,setCurrentUser] = useState([]);
+
   const [isSignup, setIsSignup] = useState(true)
   const [formData, setFormData] = useState({
     name: '',
@@ -99,30 +101,34 @@ export default function Home() {
     }
 
     // ✅ Fetch profile after login
-    const userRes = await fetch('/api/auth/me');
-    const userData = await userRes.json();
-    if (!userRes.ok) throw new Error(userData.message);
-    console.log(userData)
+      const res = await fetch('/api/auth/me', {
+        method: 'GET',
+        credentials: 'include', 
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      setCurrentUser(data.user);
+      console.log("Fetched user:", data.user);
 
     // 🚀 Role-based redirect
-    switch (userData.user.role) {
-      case 'admin':
+    switch (data.user.role) {
+      case 'Admin':
         router.push('/admin');
         break;
-      case 'farmer':
+      case 'Farmer':
         router.push('/farmer-dashboard');
         break;
-      case 'warehouse':
+      case 'Warehouse':
         router.push('/warehouse-dashboard');
         break;
-      case 'collection-point':
+      case 'Collection Point':
         router.push('/collection-point');
         break;
-      case 'processing':
+      case 'Processing Unit':
         router.push('/processing-dashboard');
         break;
       default:
-        router.push('/farmer-dashboard');
+        router.push('/');
     }
   } catch (err) {
     setError(err.message);

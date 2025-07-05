@@ -7,7 +7,7 @@ export default async function handler(req, res) {
 
   if (req.method !== 'POST') return res.status(405).json({ message: 'Method not allowed' });
 
-  const { email, password, role } = req.body;
+  const { name, email, password, role, Phone, wallet } = req.body;
 
   if (!email || !password || !role) {
     return res.status(400).json({ message: 'Missing required fields' });
@@ -22,7 +22,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ message: 'User already exists' });
     }
         
-    await db.collection("users").insertOne({ email, password, role });
+    await db.collection("users").insertOne({ name, email, password, role, Phone, wallet });
 
     res.status(201).json({ message: 'User registered successfully' });
   } catch (err) {

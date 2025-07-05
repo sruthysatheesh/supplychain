@@ -16,9 +16,12 @@ export default async function handler(req, res) {
   if (!user || !password) {
     return res.status(401).json({ message: 'Invalid credentials' });
   }
+    if (role!=user.role) {
+    return res.status(401).json({ message: 'User not in this role' });
+  }
 
   const token = jwt.sign(
-    { _id: user._id.toString(), role: user.role },
+    { _id: user._id.toString(),name:user.name, role: user.role , address:user.wallet },
     process.env.JWT_SECRET,
     { expiresIn: '7d' }
   );

@@ -11,8 +11,8 @@ export async function connectToDatabase(dbName = "signup") {
     }
     const uri = "mongodb+srv://omkar:omkardeepak@cluster0.42fffku.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"; 
     const client = new MongoClient(uri, {
-        connectTimeoutMS: 5000,
-        serverSelectionTimeoutMS: 5000,
+        connectTimeoutMS: 40000,
+        serverSelectionTimeoutMS: 40000,
     });
 
     await client.connect();
