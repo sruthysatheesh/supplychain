@@ -145,9 +145,9 @@ export default function Home() {
               solutions.
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
-              <button className="inline-flex items-center gap-2 bg-green-50 text-green-700 px-7 py-4 rounded-full text-sm font-bold mb-6">
-                Book a demo
-              </button>
+              <a href="#signup" className="inline-flex items-center gap-2 bg-green-50 text-green-700 px-7 py-4 rounded-full text-sm font-bold mb-6">
+                Sign up
+              </a>
               <button variant="outline" className="inline-flex items-center gap-2 bg-green-50 text-green-700 px-7 py-4 rounded-full text-sm font-bold mb-6">
                 Dashboard
               </button>
@@ -176,7 +176,7 @@ export default function Home() {
             </div>
             <div className="bg-white rounded-2xl shadow-xl p-8 border border-gray-100">
               <div className="mb-6">
-                <h2 className="text-2xl font-semibold text-gray-800 mb-2">
+                <h2 id="signup" className="text-2xl font-semibold text-gray-800 mb-2">
                   {isSignup ? 'Create Account' : 'Welcome Back'}
                 </h2>
                 <p className="text-gray-600">
@@ -188,7 +188,7 @@ export default function Home() {
                   {error}
                 </div>
               )}
-              <form onSubmit={handleSubmit} className="space-y-6">
+              <form  onSubmit={handleSubmit} className="space-y-6">
                 {isSignup && (
                   <>
                     <div>

@@ -7,9 +7,10 @@ import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from "recharts";
 import { useAuth } from '../../context/AuthContext';
+import { useRouter } from 'next/navigation';
 
 export default function FarmerDashboard() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, logout, loading: authLoading } = useAuth();
 
   const contractAddress = "0x2C2B9C9a4a25e24B174f26114e8926a9f2128FE4";
   const contractABI = [
@@ -30,6 +31,7 @@ export default function FarmerDashboard() {
       harvestDate: '',
       quantity: ''
   });
+  const router = useRouter();
 
   useEffect(() => {
       if (user) {
@@ -157,7 +159,7 @@ export default function FarmerDashboard() {
   useEffect(() => { const fetchSheetData = async () => { const res = await fetch("https://script.google.com/macros/s/AKfycbxm1V-sNB2PiwhlPsaVZLIDE3BYkAHdkBbwIr3hiYi26FZ5TGtTnZRohnWmMmhgc1vK/exec?type=json"); const json = await res.json(); const parsed = json.map(entry => ({ ...entry, timestamp: new Date(entry.timestamp).toLocaleTimeString(), temperature: Number(entry.temperature), humidity: Number(entry.humidity), soil: Number(entry.soil), rain: Number(entry.rain), })); setData(parsed); }; fetchSheetData(); const interval = setInterval(fetchSheetData, 10000); return () => clearInterval(interval); }, []);
   const graphBlock = (title, color, dataKey) => ( <div className="w-full h-[300px] p-4"> <h2 className="text-xl font-semibold mb-2">{title}</h2> <ResponsiveContainer width="100%" height="100%"> <LineChart data={data}> <CartesianGrid strokeDasharray="3 3" /> <XAxis dataKey="timestamp" /> <YAxis domain={['dataMin - 5', 'dataMax + 5']} /> <Tooltip /> <Line type="monotone" dataKey={dataKey} stroke={color} strokeWidth={2} dot={false} /> </LineChart> </ResponsiveContainer> </div> );
 
-  if (authLoading) {
+    if (authLoading) {
     return (
       <div className="flex justify-center items-center min-h-screen">
         <div className="text-lg font-semibold">Loading Dashboard...</div>
@@ -165,17 +167,40 @@ export default function FarmerDashboard() {
     );
   }
 
+  // 🚫 Not logged in
   if (!user) {
-     return (
+    return (
       <div className="flex flex-col justify-center items-center min-h-screen text-center">
         <p className="text-xl mb-4">You are not logged in.</p>
         <p className="text-gray-600 mb-6">Please log in to access the Farmer Dashboard.</p>
-        <Link href="/" className="bg-green-600 text-white hover:bg-green-700 rounded-full px-8 py-3 font-semibold">
-            Go to Login Page
+        <Link
+          href="/#signup"
+          className="bg-green-600 text-white hover:bg-green-700 rounded-full px-8 py-3 font-semibold"
+        >
+          Home
         </Link>
       </div>
     );
   }
+
+  // ❌ Logged in but wrong role
+  if (user.role !== "Farmer") {
+    return (
+      <div className="flex flex-col justify-center items-center min-h-screen text-center">
+        <p className="text-xl mb-4">Access Denied</p>
+        <p className="text-gray-600 mb-6">
+          Your role (<strong>{user.role}</strong>) does not have permission to access this dashboard.
+        </p>
+        <Link
+          href="/"
+          className="bg-blue-600 text-white hover:bg-blue-700 rounded-full px-8 py-3 font-semibold"
+        >
+          Go Back Home
+        </Link>
+      </div>
+    );
+  }
+
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -192,6 +217,8 @@ export default function FarmerDashboard() {
             <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center font-bold text-green-700 border-2 border-green-200">
                 {user.name.charAt(0).toUpperCase()}
             </div>
+          <button onClick={logout} className="p-2 bg-red-500 text-white rounded">Logout</button>
+
           </div>
         </div>
       </header>

@@ -3,8 +3,11 @@ import Link from "next/link";
 import { ethers } from "ethers";
 import Footer from "../../components/Footer/page";
 import { useState, useEffect, useCallback } from "react"; // Added useEffect, useCallback
+import { useRouter } from 'next/navigation';
+import { useAuth } from '../../context/AuthContext';
 export default function FarmerDashboard() {
 
+  
 
 
   const contractAddress = "0x2C2B9C9a4a25e24B174f26114e8926a9f2128FE4"; // Make sure this is your deployed ProductRegistry address
@@ -151,7 +154,8 @@ export default function FarmerDashboard() {
     // The 'products' public array getter is implicitly part of the ABI if you compile
     // but it's usually better to use specific getter functions like getProduct.
   ];
-
+const router = useRouter();
+const { user, logout, loading: authLoading } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [isError, setIsError] = useState(false);
@@ -311,59 +315,68 @@ export default function FarmerDashboard() {
     }
   }
 
+    if (authLoading) {
+      return (
+        <div className="flex justify-center items-center min-h-screen">
+          <div className="text-lg font-semibold">Loading Dashboard...</div>
+        </div>
+      );
+    }
+  
+    // 🚫 Not logged in
+    if (!user) {
+      return (
+        <div className="flex flex-col justify-center items-center min-h-screen text-center">
+          <p className="text-xl mb-4">You are not logged in.</p>
+          <p className="text-gray-600 mb-6">Please log in to access the Farmer Dashboard.</p>
+          <Link
+            href="/"
+            className="bg-green-600 text-white hover:bg-green-700 rounded-full px-8 py-3 font-semibold"
+          >
+            Home
+          </Link>
+        </div>
+      );
+    }
+  
+    // ❌ Logged in but wrong role
+    if (user.role !== "Processing Unit") {
+      return (
+        <div className="flex flex-col justify-center items-center min-h-screen text-center">
+          <p className="text-xl mb-4">Access Denied</p>
+          <p className="text-gray-600 mb-6">
+            Your role (<strong>{user.role}</strong>) does not have permission to access this dashboard.
+          </p>
+          <Link
+            href="/"
+            className="bg-blue-600 text-white hover:bg-blue-700 rounded-full px-8 py-3 font-semibold"
+          >
+            Go Back Home
+          </Link>
+        </div>
+      );
+    }
+  
+
   return (
     <div className="flex flex-col min-h-screen">
       {/* Header */}
-      <header className="w-full py-4 px-6 md:px-12 lg:px-20 bg-white">
+      <header className="w-full py-4 px-6 md:px-12 lg:px-20 bg-white shadow-sm sticky top-0 z-40">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2">
             <div className="bg-green-600 rounded-full p-1">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="white"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M12 2a10 10 0 1 0 10 10H12V2z" />
-                <path d="M21 12a9 9 0 0 0-9-9v9h9z" />
-              </svg>
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a10 10 0 1 0 10 10H12V2z" /><path d="M21 12a9 9 0 0 0-9-9v9h9z" /></svg>
             </div>
             <span className="font-bold text-lg">Innovest AgriChain</span>
           </Link>
-          <nav className="hidden md:flex items-center gap-8">
-            <Link href="/" className="text-sm font-medium">
-              Home
-            </Link>
-            <Link href="/about" className="text-sm font-medium">
-              About
-            </Link>
-            <Link href="/features" className="text-sm font-medium">
-              Features
-            </Link>
-            <button className="bg-black text-white hover:bg-gray-800 rounded-full px-6">Dashboard</button>
-          </nav>
-          <button className="md:hidden">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <line x1="4" x2="20" y1="12" y2="12" />
-              <line x1="4" x2="20" y1="6" y2="6" />
-              <line x1="4" x2="20" y1="18" y2="18" />
-            </svg>
-          </button>
+          <div className="flex items-center gap-4">
+            <span className="hidden sm:inline text-gray-700 font-medium">Processing Unit</span>
+            <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center font-bold text-green-700 border-2 border-green-200">
+                {user.name.charAt(0).toUpperCase()}
+            </div>
+          <button onClick={logout} className="p-2 bg-red-500 text-white rounded">Logout</button>
+
+          </div>
         </div>
       </header>
 
@@ -373,8 +386,8 @@ export default function FarmerDashboard() {
         <div className="max-w-7xl mx-auto px-6 md:px-12 lg:px-20">
           <div className="flex flex-col md:flex-row items-center gap-8">
             <div className="md:w-1/2">
-              <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold text-gray-900 mb-4">
-                Processing Unit Dashboard
+             <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold text-gray-900 mb-4">
+                Welcome, {user.name}!
               </h1>
               <p className="text-lg text-gray-600 mb-6">
                 Manage your farm's supply chain data, track shipments, and receive instant payments—all in one secure blockchain-powered platform.

@@ -7,14 +7,11 @@ const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
-    const [loading, setLoading] = useState(true); // Add a loading state
+    const [loading, setLoading] = useState(true);
 
-    // This effect runs when the component mounts.
-    // It checks if the user is already logged in (e.g., after a page refresh).
     useEffect(() => {
         const fetchUser = async () => {
             try {
-                // The 'me' endpoint uses the cookie to identify the user
                 const res = await fetch('/api/auth/me');
                 if (res.ok) {
                     const data = await res.json();
@@ -26,21 +23,32 @@ export const AuthProvider = ({ children }) => {
                 console.error("Failed to fetch user", error);
                 setUser(null);
             } finally {
-                setLoading(false); // Done loading
+                setLoading(false);
             }
         };
 
         fetchUser();
-    }, []); // The empty dependency array ensures this runs only once on mount
+    }, []);
 
-    const value = { user, setUser, loading };
+    const logout = async () => {
+        try {
+            await fetch('/api/auth/logout', {
+                method: 'POST',
+            });
+            setUser(null);
+        } catch (error) {
+            console.error('Logout failed:', error);
+        }
+    };
+
+    const value = { user, setUser, loading, logout };
 
     return (
         <AuthContext.Provider value={value}>
             {children}
         </AuthContext.Provider>
     );
-};
+}
 
 // A custom hook to easily access the context
 export const useAuth = () => {

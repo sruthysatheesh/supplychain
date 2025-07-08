@@ -1,5 +1,5 @@
 "use client"
-
+import Link from "next/link"
 import { useState, useEffect } from "react"
 import Navbar from "../../components/Navbar/page"
 import Footer from "../../components/Footer/page"
@@ -23,6 +23,8 @@ import {
   X,
   Filter,
 } from "lucide-react"
+import { useAuth } from '../../context/AuthContext';
+import { useRouter } from 'next/navigation';
 
 
 
@@ -37,6 +39,11 @@ export default function AdminPage() {
   const [declineReason, setDeclineReason] = useState("")
   const [isDeclineDialogOpen, setIsDeclineDialogOpen] = useState(false)
   const [selectedForDecline, setSelectedForDecline] = useState(null)
+  const { user, logout, loading: authLoading } = useAuth();
+
+  const router = useRouter();
+
+
 
   useEffect(() => {
      const fetchFarms = async()=>{
@@ -142,11 +149,71 @@ export default function AdminPage() {
     window.URL.revokeObjectURL(url)
   }
   console.log(filteredRegistrations)
+
+   if (authLoading) {
+    return (
+      <div className="flex justify-center items-center min-h-screen">
+        <div className="text-lg font-semibold">Loading Dashboard...</div>
+      </div>
+    );
+  }
+
+  // 🚫 Not logged in
+  if (!user) {
+    return (
+      <div className="flex flex-col justify-center items-center min-h-screen text-center">
+        <p className="text-xl mb-4">You are not logged in.</p>
+        <p className="text-gray-600 mb-6">Please log in to access the Farmer Dashboard.</p>
+        <Link
+          href="/"
+          className="bg-green-600 text-white hover:bg-green-700 rounded-full px-8 py-3 font-semibold"
+        >
+          Home
+        </Link>
+      </div>
+    );
+  }
+
+  // ❌ Logged in but wrong role
+  if (user.role !== "Admin") {
+    return (
+      <div className="flex flex-col justify-center items-center min-h-screen text-center">
+        <p className="text-xl mb-4">Access Denied</p>
+        <p className="text-gray-600 mb-6">
+          Your role (<strong>{user.role}</strong>) does not have permission to access this dashboard.
+        </p>
+        <Link
+          href="/"
+          className="bg-blue-600 text-white hover:bg-blue-700 rounded-full px-8 py-3 font-semibold"
+        >
+          Go Back Home
+        </Link>
+      </div>
+    );
+  }
+
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
-      <Navbar></Navbar>
+      <header className="w-full py-4 px-6 md:px-12 lg:px-20 bg-white shadow-sm sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-2">
+            <div className="bg-green-600 rounded-full p-1">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a10 10 0 1 0 10 10H12V2z" /><path d="M21 12a9 9 0 0 0-9-9v9h9z" /></svg>
+            </div>
+            <span className="font-bold text-lg">Innovest AgriChain</span>
+          </Link>
+          <div className="flex items-center gap-4">
+            <span className="hidden sm:inline text-gray-700 font-medium">Admin</span>
+            <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center font-bold text-green-700 border-2 border-green-200">
+                {/* {user.name.charAt(0).toUpperCase()} */}
+            </div>
+          <button onClick={logout} className="p-2 bg-red-500 text-white rounded">Logout</button>
 
+          </div>
+        </div>
+      </header>                  
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
