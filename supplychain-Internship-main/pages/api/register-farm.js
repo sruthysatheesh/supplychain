@@ -3,14 +3,13 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { connectToDatabase } from '../../lib/mongodb';
+import { ObjectId } from 'mongodb';
 
-// Ensure uploads folder exists
+// --- Multer setup (no changes here) ---
 const uploadDir = path.join(process.cwd(), 'public/uploads'); 
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
-
-// Multer setup
 const storage = multer.diskStorage({
   destination: uploadDir,
   filename: (req, file, cb) => {
@@ -19,10 +18,11 @@ const storage = multer.diskStorage({
   },
 });
 const upload = multer({ storage });
+// --- End Multer setup ---
 
 const handler = nextConnect({
   onError(error, req, res) {
-    console.error('Error:', error);
+    console.error('API Error:', error);
     res.status(500).json({ error: 'Something went wrong!' });
   },
   onNoMatch(req, res) {
@@ -34,46 +34,36 @@ handler.use(upload.array('certificates'));
 
 handler.post(async (req, res) => {
   try {
-    const {
-      farmName,
-      farmingType,
-      farmDescription,
-      country,
-      region,
-      address,
-      coordinates,
-      walletAddress,
-      organicCertified,
-      fairtradeCertified,
-      otherCertification,
-      certificationDetails,
-      dataSharing,
-      termsAgreement,
-    } = req.body;
+    const { farmerId, /* ...other fields... */ } = req.body;
+
+    if (!farmerId) {
+      return res.status(400).json({ message: "Farmer ID is missing. User must be logged in." });
+    }
 
     const uploadedFilePaths = req.files.map((file) => `/uploads/${file.filename}`);
-
-    const { db } = await connectToDatabase('farm-registrations');
-
+    
+    // THIS IS THE CHANGE: Connect to the 'admin' database now
+    const { db } = await connectToDatabase('signup');
     const newFarm = {
-      farmName,
-      farmingType,
-      farmDescription,
-      country,
-      region,
-      address,
-      coordinates,
-      walletAddress,
-      organicCertified: organicCertified === 'true',
-      fairtradeCertified: fairtradeCertified === 'true',
-      otherCertification: otherCertification === 'true',
-      certificationDetails,
-      dataSharing,
-      termsAgreement: termsAgreement === 'true',
+      farmerId: new ObjectId(farmerId),
+      farmName: req.body.farmName,
+      farmingType: req.body.farmingType,
+      farmDescription: req.body.farmDescription,
+      country: req.body.country,
+      region: req.body.region,
+      address: req.body.address,
+      coordinates: req.body.coordinates,
+      walletAddress: req.body.walletAddress,
+      organicCertified: req.body.organicCertified === 'true',
+      fairtradeCertified: req.body.fairtradeCertified === 'true',
+      otherCertification: req.body.otherCertification === 'true',
+      certificationDetails: req.body.certificationDetails,
+      dataSharing: req.body.dataSharing,
+      termsAgreement: req.body.termsAgreement === 'true',
       certificateFiles: uploadedFilePaths,
       createdAt: new Date(),
       approval: 'pending',
-      note:''
+      note: ''
     };
 
     const result = await db.collection('farms').insertOne(newFarm);
@@ -83,7 +73,10 @@ handler.post(async (req, res) => {
       id: result.insertedId,
     });
   } catch (error) {
-    console.error('registration error:', error);
+    console.error('Farm registration error:', error);
+    if (error.message.includes("Argument passed in must be a string")) {
+      return res.status(400).json({ message: "Invalid Farmer ID format." });
+    }
     res.status(500).json({ message: 'Internal server error' });
   }
 });
@@ -95,4 +88,3 @@ export const config = {
 };
 
 export default handler;
-
