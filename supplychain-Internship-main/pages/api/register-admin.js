@@ -4,13 +4,10 @@ import { connectToDatabase } from "../../lib/mongodb";
 export const dynamic = 'force-dynamic';
 
 export default async function handler(req, res) {
-  // Now we only need to connect to one database, where both collections live.
-  // The connectToDatabase function will use the default DB from your .env if you don't pass an argument.
   const { db } = await connectToDatabase("signup"); 
 
   if (req.method === "GET") {
     try {
-      // Use the efficient aggregation pipeline to join farms with users
       const pipeline = [
         {
           $lookup: {
@@ -32,7 +29,6 @@ export default async function handler(req, res) {
       ];
 
       const result = await db.collection("farms").aggregate(pipeline).toArray();
-
       return res.status(200).json({
         message: "Farms fetched successfully!",
         farms: result,
@@ -44,7 +40,6 @@ export default async function handler(req, res) {
     }
   }
 
-  // PATCH method also needs to point to the correct DB now
   if (req.method === "PATCH") {
     try {
       const { id, status, note } = req.body;
@@ -66,7 +61,7 @@ export default async function handler(req, res) {
         return res.status(404).json({ message: "Farm not found" });
       }
 
-      return res.status(200).json({ message: "Status updated" });
+      return res.status(200).json({ message: "Database status updated successfully" });
     } catch (error) {
       console.error("PATCH error in /api/register-admin:", error);
       return res.status(500).json({ message: "Internal server error" });

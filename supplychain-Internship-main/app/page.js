@@ -1,25 +1,38 @@
 "use client";
 
-import Image from "next/image"
-import Link from "next/link"
-import React, { useState } from 'react';
-import { Eye, EyeOff, User, Lock, ChevronDown, MapPin } from 'lucide-react';
+import Image from "next/image";
+import Link from "next/link";
+import React, { useState, useEffect } from 'react';
+import { Eye, EyeOff, User, Lock, ChevronDown, MapPin, Wallet } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import Navbar from "../components/Navbar/page.js";
-import { useAuth } from '../context/AuthContext'; // Import the useAuth hook
+import { useAuth } from '../context/AuthContext'; 
+import { ethers } from 'ethers';
+import { contractAddress, supplyChainAbi } from '../lib/contract-config';
 
 export default function Home() {
   const router = useRouter();
-  const { setUser } = useAuth(); // Get the setUser function from the context
+  const { setUser } = useAuth();
 
   const roles = [
-    { value: 'Farmer', label: 'Farmer' },
+    { value: 'Admin', label: 'Admin' },
+    { value: 'Collection Point', label: 'Collection Point' },
     { value: 'Warehouse', label: 'Warehouse' },
     { value: 'Processing Unit', label: 'Processing Unit' },
+    { value: 'Retailer', label: 'Retailer' },
+    { value: 'Farmer', label: 'Farmer' },
     { value: 'Customer', label: 'Customer' },
-    { value: 'Collection Point', label: 'Collection Point' },
-    { value: 'Admin', label: 'Admin' }
   ];
+  
+  // Roles that self-register on-chain at signup
+  const rolesToRegisterOnChain = ['Admin', 'Collection Point', 'Warehouse', 'Processing Unit', 'Retailer'];
+  
+  // --- CORRECTED LOGIC ---
+  // Roles that require location input for their PROFILE on the homepage signup. Farmer is EXCLUDED.
+  const rolesRequiringLocation = ['Collection Point', 'Warehouse', 'Processing Unit', 'Retailer'];
+  // Roles that need a wallet for their PROFILE on the homepage signup. Farmer is EXCLUDED.
+  const rolesRequiringWallet = ['Admin', 'Collection Point', 'Warehouse', 'Processing Unit', 'Retailer'];
+
 
   const [isSignup, setIsSignup] = useState(true);
   const [formData, setFormData] = useState({
@@ -28,16 +41,105 @@ export default function Home() {
     password: '',
     role: '',
     Phone: '',
-    wallet: '',
+    locationCoordinates: '',
   });
+  const [walletAddress, setWalletAddress] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // Connects to MetaMask and sets the wallet address state. Returns the address on success.
+  const connectWallet = async () => {
+    try {
+      if (typeof window.ethereum !== 'undefined') {
+        const provider = new ethers.BrowserProvider(window.ethereum);
+        const accounts = await provider.send("eth_requestAccounts", []);
+        if (accounts.length > 0) {
+          setWalletAddress(accounts[0]);
+          return accounts[0];
+        }
+        return null;
+      } else {
+        setError('Please install MetaMask to use this feature!');
+        return null;
+      }
+    } catch (err) {
+      console.error(err);
+      setError('Failed to connect wallet. Please try again.');
+      return null;
+    }
+  };
+
+  // Checks for an already connected wallet on page load
+  useEffect(() => {
+    const checkIfWalletIsConnected = async () => {
+      if (typeof window.ethereum !== 'undefined') {
+        try {
+            const provider = new ethers.BrowserProvider(window.ethereum);
+            const accounts = await provider.listAccounts();
+            if (accounts.length > 0 && accounts[0].address) {
+               setWalletAddress(accounts[0].address);
+            }
+        } catch(e) {
+            console.error("Could not check for connected wallet:", e);
+        }
+      }
+    };
+    checkIfWalletIsConnected();
+  }, []);
+
+  // Handles the "Sign In with Wallet" button click
+  const handleWalletLogin = async () => {
+    setIsLoading(true);
+    setError('');
+    try {
+        const connectedAddress = await connectWallet();
+        if (!connectedAddress) {
+            setIsLoading(false);
+            return;
+        }
+
+        const res = await fetch('/api/auth/wallet-signin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ walletAddress: connectedAddress }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message);
+
+        // Fetch user data from cookie to set context and redirect
+        const meRes = await fetch('/api/auth/me');
+        const meData = await meRes.json();
+        if (!meRes.ok) throw new Error(meData.message);
+
+        setUser(meData.user);
+        redirectUser(meData.user.role);
+
+    } catch (err) {
+        setError(err.message || 'Wallet login failed. Make sure your wallet is registered.');
+    }
+    setIsLoading(false);
+  };
+  
+  // Helper function to redirect user based on role after login
+  const redirectUser = (role) => {
+    switch (role) {
+      case 'Admin': router.push('/admin'); break;
+      case 'Farmer': router.push('/farmer-dashboard'); break;
+      case 'Warehouse': router.push('/warehouse-dashboard'); break;
+      case 'Collection Point': router.push('/collection-point'); break;
+      case 'Processing Unit': router.push('/processing-dashboard'); break;
+      case 'Retailer': router.push('/retailer-dashboard'); break;
+      default: router.push('/');
+    }
+  };
+
+  // Toggles between Sign Up and Sign In modes
   const toggleMode = () => {
     setIsSignup(!isSignup);
     setError('');
-    setFormData({ name: '', email: '', password: '', role: '', Phone: '' ,wallet: ''});
+    setFormData({ name: '', email: '', password: '', role: '', Phone: '', locationCoordinates: '' });
   };
 
   const handleInputChange = (e) => {
@@ -45,37 +147,97 @@ export default function Home() {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
+  // Handles form submission for both Sign Up and Sign In
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsLoading(true);
     setError('');
 
-    const { name, email, password, role, Phone, wallet } = formData;
+    const { name, email, password, role, Phone, locationCoordinates } = formData;
+    
+    // Use the corrected arrays for validation
+    const isWalletRequired = rolesRequiringWallet.includes(role);
+    const isLocationRequired = rolesRequiringLocation.includes(role);
 
-    if (!email || !password || (isSignup && (!name || !Phone || !wallet || !role))) {
-      setError('Please fill in all required fields');
-      setIsLoading(false);
-      return;
+    // Form validation for signup
+    if (isSignup) {
+        if (isWalletRequired && !walletAddress) {
+            setError('Please connect your wallet for this role.');
+            setIsLoading(false);
+            return;
+        }
+        if (isLocationRequired && !locationCoordinates) {
+            setError('Please provide location coordinates for this role.');
+            setIsLoading(false);
+            return;
+        }
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters');
+    if (!email || !password || (isSignup && (!name || !Phone || !role))) {
+      setError('Please fill in all required fields');
       setIsLoading(false);
       return;
     }
 
     try {
       if (isSignup) {
+        // --- SIGN UP LOGIC ---
+        // For farmers, the walletAddress and locationCoordinates sent to the DB will be empty strings.
         const signupRes = await fetch('/api/auth/signup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, email, password, role, Phone, wallet }),
+          body: JSON.stringify({ 
+              name, 
+              email, 
+              password, 
+              role, 
+              Phone, 
+              wallet: isWalletRequired ? walletAddress : '', 
+              locationCoordinates: isLocationRequired ? locationCoordinates : '' 
+            }),
         });
+        
         const signupData = await signupRes.json();
         if (!signupRes.ok) throw new Error(signupData.message);
-        alert('Signup successful! Please sign in.');
+        
+        // Step 2: Register on Blockchain (if applicable). This will be skipped for Farmers.
+        if (rolesToRegisterOnChain.includes(role)) {
+          alert('Database signup successful! Please confirm the transaction in your wallet to register your profile on the blockchain.');
+
+          try {
+            const provider = new ethers.BrowserProvider(window.ethereum);
+            const signer = await provider.getSigner();
+            const supplyChainContract = new ethers.Contract(contractAddress, supplyChainAbi, signer);
+            let tx;
+            
+            switch (role) {
+                case 'Admin': tx = await supplyChainContract.claimAdminRole(name, Phone); break;
+                case 'Collection Point': tx = await supplyChainContract.claimCollectionPointRole(name, Phone, locationCoordinates); break;
+                case 'Warehouse': tx = await supplyChainContract.claimWarehouseRole(name, Phone, locationCoordinates); break;
+                case 'Processing Unit': tx = await supplyChainContract.claimProcessingUnitRole(name, Phone, locationCoordinates); break;
+                case 'Retailer': tx = await supplyChainContract.claimRetailerRole(name, Phone, locationCoordinates); break;
+                default: throw new Error("Invalid role for on-chain registration.");
+            }
+            await tx.wait(); 
+            alert('Blockchain registration successful! You can now sign in.');
+          
+          } catch (blockchainError) {
+             console.error("Blockchain registration failed:", blockchainError);
+             let userMessage = "Blockchain registration failed. Your profile was not registered on-chain, please contact support.";
+             if (blockchainError.code === 'ACTION_REJECTED') userMessage = "You rejected the transaction. Profile not registered.";
+             if (blockchainError.message?.includes("already registered")) userMessage = "This wallet address is already registered on the blockchain.";
+             setError(userMessage);
+             setIsLoading(false);
+             return; 
+          }
+        } else {
+            // For Farmer and Customer who don't register on-chain themselves
+            alert('Signup successful! Please sign in.');
+        }
         toggleMode(); // Switch to sign-in form
-      } else {
+      
+      } else { 
+        // --- SIGN IN LOGIC ---
         const loginRes = await fetch('/api/auth/signin', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -84,48 +246,26 @@ export default function Home() {
         const loginData = await loginRes.json();
         if (!loginRes.ok) throw new Error(loginData.message);
         
-        const res = await fetch('/api/auth/me', {
-          method: 'GET',
-          credentials: 'include', 
-        });
+        const res = await fetch('/api/auth/me');
         const data = await res.json();
         if (!res.ok) throw new Error(data.message);
         
-        // Update the global state with user info
         setUser(data.user);
-        console.log("Set global user:", data.user);
-
-        // Role-based redirect
-        switch (data.user.role) {
-          case 'Admin':
-            router.push('/admin');
-            break;
-          case 'Farmer':
-            router.push('/farmer-dashboard');
-            break;
-          case 'Warehouse':
-            router.push('/warehouse-dashboard');
-            break;
-          case 'Collection Point':
-            router.push('/collection-point');
-            break;
-          case 'Processing Unit':
-            router.push('/processing-dashboard');
-            break;
-          default:
-            router.push('/');
-        }
+        redirectUser(data.user.role);
       }
     } catch (err) {
       setError(err.message);
     }
-
     setIsLoading(false);
   };
+  
+  // Determine if specific inputs should be shown based on the corrected arrays
+  const showWalletInput = isSignup && rolesRequiringWallet.includes(formData.role);
+  const showLocationInput = isSignup && rolesRequiringLocation.includes(formData.role);
 
   return (
     <div className="flex flex-col min-h-screen">
-      <Navbar></Navbar>
+      <Navbar />
 
       <section className="relative w-full">
         <div className="absolute inset-0 z-0">
@@ -158,85 +298,30 @@ export default function Home() {
 
       <section>
         <div className="min-h-screen bg-gradient-to-br from-green-50 to-white flex items-center justify-center p-4">
-          <div className="absolute inset-0 opacity-5">
-            <div className="absolute inset-0" style={{
-              backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23059669' fill-opacity='0.1'%3E%3Ccircle cx='30' cy='30' r='2'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
-              backgroundSize: '60px 60px'
-            }}></div>
-          </div>
           <div className="w-full max-w-md relative">
-            <div className="text-center mb-8">
-              <div className="w-16 h-16 bg-green-600 rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg">
-                <div className="w-8 h-8 bg-white rounded-full flex items-center justify-center">
-                  <div className="w-4 h-4 bg-green-600 rounded-sm"></div>
-                </div>
-              </div>
-              <h1 className="text-3xl font-bold text-gray-800 mb-2">AgriChain</h1>
-              <p className="text-gray-600">Supply Chain Management Platform</p>
-            </div>
             <div className="bg-white rounded-2xl shadow-xl p-8 border border-gray-100">
               <div className="mb-6">
-                <h2 id="signup" className="text-2xl font-semibold text-gray-800 mb-2">
-                  {isSignup ? 'Create Account' : 'Welcome Back'}
-                </h2>
-                <p className="text-gray-600">
-                  {isSignup ? 'Please sign up to continue' : 'Please sign in to your account'}
-                </p>
+                <h2 id="signup" className="text-2xl font-semibold text-gray-800 mb-2">{isSignup ? 'Create Account' : 'Welcome Back'}</h2>
+                <p className="text-gray-600">{isSignup ? 'Please sign up to continue' : 'Please sign in to your account'}</p>
               </div>
-              {error && (
-                <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
-                  {error}
-                </div>
-              )}
-              <form  onSubmit={handleSubmit} className="space-y-6">
+              {error && (<div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{error}</div>)}
+              <form onSubmit={handleSubmit} className="space-y-6">
                 {isSignup && (
                   <>
-                    <div>
-                      <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">Full Name</label>
-                      <input type="text" id="name" name="name" value={formData.name} onChange={handleInputChange} className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder="Enter your name" required={isSignup} />
-                    </div>
-                    <div>
-                      <label htmlFor="Phone" className="block text-sm font-medium text-gray-700 mb-2">Phone</label>
-                      <div className="relative"><div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><MapPin className="h-5 w-5 text-gray-400" /></div><input type="text" id="Phone" name="Phone" value={formData.Phone} onChange={handleInputChange} className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder="Enter your Phone" required={isSignup} /></div>
-                    </div>
-                    <div>
-                      <label htmlFor="wallet" className="block text-sm font-medium text-gray-700 mb-2">Wallet</label>
-                      <div className="relative"><div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><User className="h-5 w-5 text-gray-400" /></div><input type="wallet" id="wallet" name="wallet" value={formData.wallet} onChange={handleInputChange} className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder="Enter your wallet address" required /></div>
-                    </div>
+                    <div><label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">Full Name / Organization</label><input type="text" id="name" name="name" value={formData.name} onChange={handleInputChange} className="w-full px-4 py-3 border border-gray-300 rounded-lg" placeholder="Enter your name" required={isSignup} /></div>
+                    <div><label htmlFor="Phone" className="block text-sm font-medium text-gray-700 mb-2">Phone</label><div className="relative"><MapPin className="h-5 w-5 text-gray-400 absolute left-3 top-3.5" /><input type="text" id="Phone" name="Phone" value={formData.Phone} onChange={handleInputChange} className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg" placeholder="Enter your phone" required={isSignup} /></div></div>
                   </>
                 )}
-                <div>
-                  <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">Email</label>
-                  <div className="relative"><div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><User className="h-5 w-5 text-gray-400" /></div><input type="email" id="email" name="email" value={formData.email} onChange={handleInputChange} className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder="Enter your email" required /></div>
-                </div>
-                <div>
-                  <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">Password</label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><Lock className="h-5 w-5 text-gray-400" /></div>
-                    <input type={showPassword ? 'text' : 'password'} id="password" name="password" value={formData.password} onChange={handleInputChange} className="w-full pl-10 pr-12 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder={isSignup ? 'Create a password' : 'Enter your password'} required />
-                    <button type="button" className="absolute inset-y-0 right-0 pr-3 flex items-center" onClick={() => setShowPassword(!showPassword)}>
-                      {showPassword ? <EyeOff className="h-5 w-5 text-gray-400 hover:text-gray-600" /> : <Eye className="h-5 w-5 text-gray-400 hover:text-gray-600" />}
-                    </button>
-                  </div>
-                </div>
-                <div>
-                  <label htmlFor="role" className="block text-sm font-medium text-gray-700 mb-2">Select Your Role</label>
-                  <div className="relative">
-                    <select id="role" name="role" value={formData.role} onChange={handleInputChange} className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 appearance-none bg-white" required>
-                      <option value="">Choose your role...</option>
-                      {roles.map((role) => (<option key={role.value} value={role.value}>{role.label}</option>))}
-                    </select>
-                    <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none"><ChevronDown className="h-5 w-5 text-gray-400" /></div>
-                  </div>
-                </div>
-                <button type="submit" disabled={isLoading} className="w-full bg-green-600 hover:bg-green-700 disabled:bg-green-400 text-white font-semibold py-3 px-4 rounded-lg transition-colors duration-200 flex items-center justify-center space-x-2 shadow-lg hover:shadow-xl">
-                  {isLoading ? (<><div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div><span>{isSignup ? 'Signing Up...' : 'Signing In...'}</span></>) : (<span>{isSignup ? 'Sign Up' : 'Sign In'}</span>)}
-                </button>
+                <div><label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">Email</label><div className="relative"><User className="h-5 w-5 text-gray-400 absolute left-3 top-3.5" /><input type="email" id="email" name="email" value={formData.email} onChange={handleInputChange} className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg" placeholder="Enter your email" required /></div></div>
+                <div><label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">Password</label><div className="relative"><Lock className="h-5 w-5 text-gray-400 absolute left-3 top-3.5" /><input type={showPassword ? 'text' : 'password'} id="password" name="password" value={formData.password} onChange={handleInputChange} className="w-full pl-10 pr-12 py-3 border border-gray-300 rounded-lg" placeholder="Enter password" required /><button type="button" className="absolute inset-y-0 right-0 pr-3 flex items-center" onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff className="h-5 w-5 text-gray-400" /> : <Eye className="h-5 w-5 text-gray-400" />}</button></div></div>
+                <div><label htmlFor="role" className="block text-sm font-medium text-gray-700 mb-2">Select Your Role</label><div className="relative"><select id="role" name="role" value={formData.role} onChange={handleInputChange} className="w-full px-4 py-3 border border-gray-300 rounded-lg appearance-none bg-white" required><option value="">Choose role...</option>{roles.map((r) => (<option key={r.value} value={r.value}>{r.label}</option>))}</select><ChevronDown className="h-5 w-5 text-gray-400 absolute right-3 top-3.5" /></div></div>
+                {showLocationInput && (<div><label htmlFor="locationCoordinates" className="block text-sm font-medium text-gray-700 mb-2">Location Coordinates</label><input type="text" id="locationCoordinates" name="locationCoordinates" value={formData.locationCoordinates} onChange={handleInputChange} className="w-full px-4 py-3 border border-gray-300 rounded-lg" placeholder="e.g., 40.7128,-74.0060" required={showLocationInput} /></div>)}
+                {showWalletInput && (<div><label className="block text-sm font-medium text-gray-700 mb-2">Wallet Address</label>{walletAddress ? <input type="text" value={walletAddress} className="w-full px-4 py-3 border border-gray-300 rounded-lg bg-gray-100" readOnly disabled /> : <button type="button" onClick={connectWallet} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg">Connect Wallet</button>}</div>)}
+                <button type="submit" disabled={isLoading} className="w-full bg-green-600 hover:bg-green-700 disabled:bg-green-400 text-white font-semibold py-3 rounded-lg flex items-center justify-center">{isLoading ? 'Processing...' : (isSignup ? 'Sign Up' : 'Sign In')}</button>
               </form>
               <div className="mt-6 text-center">
-                <button onClick={toggleMode} className="text-sm text-green-600 hover:text-green-700 font-medium">
-                  {isSignup ? 'Already have an account? Sign In' : "Don't have an account? Sign Up"}
-                </button>
+                {!isSignup && <button onClick={handleWalletLogin} disabled={isLoading} className="w-full mb-4 bg-gray-800 hover:bg-gray-900 disabled:bg-gray-500 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2"><Wallet className="w-5 h-5"/>Sign In with Wallet</button>}
+                <button onClick={toggleMode} className="text-sm text-green-600 hover:text-green-700 font-medium">{isSignup ? 'Already have an account? Sign In' : "Don't have an account? Sign Up"}</button>
               </div>
             </div>
           </div>

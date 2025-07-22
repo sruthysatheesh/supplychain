@@ -2,373 +2,161 @@
 import Link from "next/link";
 import { ethers } from "ethers";
 import Footer from "../../components/Footer/page";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { useAuth } from '../../context/AuthContext';
+import { useRouter } from 'next/navigation';
+import { contractAddress, supplyChainAbi } from "../../lib/contract-config";
+import { Leaf, LogOut, Wallet, PlusCircle, Package, Truck, Loader2, PackagePlus, Search, X, ArrowRight, Warehouse, Building, ShoppingBasket, Factory } from "lucide-react";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from "recharts";
-import { useAuth } from '../../context/AuthContext';
-import { useRouter } from 'next/navigation';
 
 export default function FarmerDashboard() {
   const { user, logout, loading: authLoading } = useAuth();
-
-  const contractAddress = "0x2C2B9C9a4a25e24B174f26114e8926a9f2128FE4";
-  const contractABI = [
-    {"anonymous":false,"inputs":[{"indexed":false,"internalType":"string","name":"farmerId","type":"string"},{"indexed":false,"internalType":"string","name":"productType","type":"string"},{"indexed":false,"internalType":"string","name":"productName","type":"string"},{"indexed":false,"internalType":"string","name":"harvestDate","type":"string"},{"indexed":false,"internalType":"string","name":"quantity","type":"string"},{"indexed":false,"internalType":"uint256","name":"timestamp","type":"uint256"},{"indexed":false,"internalType":"address","name":"addedBy","type":"address"}],"name":"ProductAdded","type":"event"},{"inputs":[{"internalType":"string","name":"_farmerId","type":"string"},{"internalType":"string","name":"_productType","type":"string"},{"internalType":"string","name":"_productName","type":"string"},{"internalType":"string","name":"_harvestDate","type":"string"},{"internalType":"string","name":"_quantity","type":"string"}],"name":"addProduct","outputs":[],"stateMutability":"nonpayable","type":"function"},{"inputs":[{"internalType":"uint256","name":"index","type":"uint256"}],"name":"getProduct","outputs":[{"internalType":"string","name":"farmerId","type":"string"},{"internalType":"string","name":"productType","type":"string"},{"internalType":"string","name":"productName","type":"string"},{"internalType":"string","name":"harvestDate","type":"string"},{"internalType":"string","name":"quantity","type":"string"},{"internalType":"uint256","name":"timestamp","type":"uint256"}],"stateMutability":"view","type":"function"},{"inputs":[],"name":"getProductCount","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"}
-  ];
-
-  const [isLoading, setIsLoading] = useState(false);
-  const [statusMessage, setStatusMessage] = useState("");
-  const [isError, setIsError] = useState(false);
-  const [recentProducts, setRecentProducts] = useState([]);
-  const [isFetchingProducts, setIsFetchingProducts] = useState(false);
-  const [fetchProductsError, setFetchProductsError] = useState("");
-
-  const [productFormData, setProductFormData] = useState({
-      farmerId: '',
-      productType: '',
-      productName: '',
-      harvestDate: '',
-      quantity: ''
-  });
   const router = useRouter();
 
+  const [userFarms, setUserFarms] = useState([]);
+  const [selectedFarm, setSelectedFarm] = useState(null);
+  const [isLoadingFarms, setIsLoadingFarms] = useState(true);
+  const [allProducts, setAllProducts] = useState([]);
+  const [isLoadingProducts, setIsLoadingProducts] = useState(false);
+  const [activeTab, setActiveTab] = useState('myProducts');
+  const [actorMap, setActorMap] = useState(new Map());
+
+  const [isAddProductModalOpen, setIsAddProductModalOpen] = useState(false);
+  const [isShipModalOpen, setIsShipModalOpen] = useState(false);
+  const [productToShip, setProductToShip] = useState(null);
+  const [newProduct, setNewProduct] = useState({ name: '', quantity: '', unit: 'kg' });
+  const [shipmentDetails, setShipmentDetails] = useState({ quantity: '' });
+  const [destinationRole, setDestinationRole] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedActor, setSelectedActor] = useState(null);
+  
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [statusMessage, setStatusMessage] = useState({ text: "", isError: false });
+  
+  const units = ['g', 'kg', 'quintal', 'tonne'];
+  const shippableRoles = ['Collection Point', 'Warehouse', 'Processing Unit', 'Retailer'];
+  const [liveData, setLiveData] = useState([]);
+
   useEffect(() => {
-      if (user) {
-          setProductFormData(prev => ({ ...prev, farmerId: user.name }));
-      }
+    const fetchSheetData = async () => {
+        try {
+            const res = await fetch("https://script.google.com/macros/s/AKfycbxm1V-sNB2PiwhlPsaVZLIDE3BYkAHdkBbwIr3hiYi26FZ5TGtTnZRohnWmMmhgc1vK/exec?type=json");
+            const json = await res.json();
+            setLiveData(json.map(entry => ({...entry, timestamp: new Date(entry.timestamp).toLocaleTimeString(), temperature: Number(entry.temperature), humidity: Number(entry.humidity), soil: Number(entry.soil), rain: Number(entry.rain) })));
+        } catch(error) { console.error("Failed to fetch live sensor data:", error); }
+    };
+    fetchSheetData();
+    const interval = setInterval(fetchSheetData, 10000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const graphBlock = (title, color, dataKey) => (
+    <div className="bg-white p-4 rounded-lg shadow-sm border"><h3 className="text-lg font-semibold mb-4 text-gray-700">{title}</h3><div className="w-full h-[250px]"><ResponsiveContainer width="100%" height="100%"><LineChart data={liveData}><CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" /><XAxis dataKey="timestamp" fontSize={12} tick={{ fill: '#666' }} /><YAxis domain={['dataMin - 2', 'dataMax + 2']} fontSize={12} tick={{ fill: '#666' }} /><Tooltip /><Line type="monotone" dataKey={dataKey} stroke={color} strokeWidth={2} dot={false} /></LineChart></ResponsiveContainer></div></div>
+  );
+
+  useEffect(() => {
+    if (user) {
+      const fetchUserFarms = async () => {
+        setIsLoadingFarms(true);
+        try {
+          const res = await fetch('/api/farmer/farms');
+          if (res.ok) { setUserFarms((await res.json()).farms || []); }
+        } catch (error) { console.error("Error fetching farms:", error); } 
+        finally { setIsLoadingFarms(false); }
+      };
+      fetchUserFarms();
+    }
   }, [user]);
+  
+  const approvedFarms = useMemo(() => userFarms.filter(farm => farm.approval === 'approved'), [userFarms]);
 
-  const handleProductFormChange = (e) => {
-      const { name, value } = e.target;
-      setProductFormData(prev => ({ ...prev, [name]: value }));
-  };
-
-  const formatTimestamp = (timestamp) => {
-    if (!timestamp) return 'N/A';
-    return new Date(Number(timestamp) * 1000).toLocaleDateString();
-  };
-
-  const fetchRecentProducts = useCallback(async () => {
-    if (typeof window.ethereum === "undefined") {
-        setFetchProductsError("MetaMask not found. Please install MetaMask to interact with the blockchain.");
-        return;
-    }
-    setIsFetchingProducts(true);
-    setFetchProductsError("");
+  const handleSelectFarm = async () => {
+    setStatusMessage({ text: "", isError: false });
     try {
-      const provider = new ethers.BrowserProvider(window.ethereum);
-      const contract = new ethers.Contract(contractAddress, contractABI, provider);
-      const countBigInt = await contract.getProductCount();
-      const count = Number(countBigInt);
-
-      if (count === 0) {
-        setRecentProducts([]);
-        setIsFetchingProducts(false);
-        return;
-      }
-      const productsToFetch = [];
-      const numToDisplay = Math.min(count, 5);
-      for (let i = 0; i < numToDisplay; i++) {
-        const productIndex = count - 1 - i;
-        const productData = await contract.getProduct(productIndex);
-        productsToFetch.push({
-          farmerId: productData.farmerId,
-          productType: productData.productType,
-          productName: productData.productName,
-          harvestDate: productData.harvestDate,
-          quantity: productData.quantity,
-          timestamp: productData.timestamp,
-          id: productIndex,
-        });
-      }
-      setRecentProducts(productsToFetch);
-    } catch (error) {
-      console.error("Failed to fetch recent products:", error);
-      setFetchProductsError("Could not load recent products. Ensure you are on the correct network.");
-    } finally {
-      setIsFetchingProducts(false);
-    }
-  }, [contractAddress, contractABI]);
+        if (typeof window.ethereum === 'undefined') throw new Error("Please install MetaMask!");
+        const provider = new ethers.BrowserProvider(window.ethereum);
+        const accounts = await provider.send("eth_requestAccounts", []);
+        const connectedAddress = ethers.getAddress(accounts[0]);
+        const farm = approvedFarms.find(f => ethers.getAddress(f.walletAddress) === connectedAddress);
+        if (farm) { setSelectedFarm(farm); } 
+        else { setStatusMessage({ text: "The connected wallet does not match any of your approved farms.", isError: true }); }
+    } catch (err) { setStatusMessage({ text: err.message || "Failed to connect wallet.", isError: true }); }
+  };
 
   useEffect(() => {
-    fetchRecentProducts();
-  }, [fetchRecentProducts]);
+    const fetchBlockchainData = async () => {
+        if (!selectedFarm) return;
+        setIsLoadingProducts(true);
+        try {
+            const provider = new ethers.BrowserProvider(window.ethereum);
+            const contract = new ethers.Contract(contractAddress, supplyChainAbi, provider);
+            
+            const actorRes = await fetch('/api/actors');
+            if (actorRes.ok) {
+                const { actors } = await actorRes.json();
+                const newActorMap = new Map();
+                actors.forEach(actor => newActorMap.set(ethers.getAddress(actor.wallet), { name: actor.name, role: actor.role, _id: actor._id }));
+                setActorMap(newActorMap);
+            }
 
-  async function handleSubmitToBlockchain(event) {
-    event.preventDefault();
-    setStatusMessage("");
-    setIsError(false);
-    if (!productFormData.farmerId || !productFormData.productName || !productFormData.quantity) {
-        setStatusMessage("Farmer ID, Product Name, and Quantity are required.");
-        setIsError(true);
-        return;
-    }
-    setIsLoading(true);
-    setStatusMessage("Connecting to wallet...");
-    try {
-      if (typeof window.ethereum === "undefined") throw new Error("Please install MetaMask!");
-      
-      await window.ethereum.request({ method: "eth_requestAccounts" });
-      const provider = new ethers.BrowserProvider(window.ethereum);
-      const signer = await provider.getSigner();
-      const contract = new ethers.Contract(contractAddress, contractABI, signer);
+            const productCount = Number(await contract.productCounter());
+            const productPromises = Array.from({ length: productCount }, (_, i) => contract.getProduct(i));
+            const products = await Promise.all(productPromises);
+            setAllProducts(products.reverse());
+        } catch (error) { setStatusMessage({ text: "Could not load data from the blockchain.", isError: true }); } 
+        finally { setIsLoadingProducts(false); }
+    };
+    fetchBlockchainData();
+  }, [selectedFarm]);
 
-      setStatusMessage("Submitting product details... Please confirm in your wallet.");
-      const tx = await contract.addProduct(
-        productFormData.farmerId,
-        productFormData.productType,
-        productFormData.productName,
-        productFormData.harvestDate,
-        productFormData.quantity
+  useEffect(() => {
+    if (productToShip) { setShipmentDetails({ quantity: productToShip.quantity.toString() }); }
+  }, [productToShip]);
+
+  const filteredActors = useMemo(() => {
+    if (!destinationRole) return [];
+    return Array.from(actorMap.values()).filter(actor => actor.role === destinationRole && actor.name.toLowerCase().includes(searchTerm.toLowerCase()));
+  }, [actorMap, destinationRole, searchTerm]);
+
+  const productsAtFarm = useMemo(() => allProducts.filter(p => ethers.getAddress(p.currentOwner) === ethers.getAddress(selectedFarm?.walletAddress) && p.currentState.toString() === '0' && p.quantity > 0), [allProducts, selectedFarm]);
+  
+  // --- FIX 2: Correct logic for Shipped Products ---
+  // This now correctly identifies the CHILD products that are IN_TRANSIT, which originated from this farm.
+  const productsShipped = useMemo(() => {
+      if (!selectedFarm) return [];
+      const farmAddress = ethers.getAddress(selectedFarm.walletAddress);
+      return allProducts.filter(p => 
+          p.currentState.toString() === '1' && // State is IN_TRANSIT
+          p.history.length > 0 && 
+          ethers.getAddress(p.history[0].actor) === farmAddress // The first actor in its history was this farm
       );
+  }, [allProducts, selectedFarm]);
 
-      setStatusMessage("Transaction submitted. Waiting for confirmation...");
-      await tx.wait();
-      setStatusMessage("Product details added to blockchain successfully!");
-      setIsError(false);
-      setProductFormData({
-          ...productFormData,
-          productType: '',
-          productName: '',
-          harvestDate: '',
-          quantity: ''
-      });
-      fetchRecentProducts();
-    } catch (error) {
-      console.error("Blockchain transaction failed:", error);
-      let friendlyMessage = "Failed to submit data to blockchain.";
-      if (error.code === 4001) friendlyMessage = "Transaction rejected by user.";
-      const reason = error.reason || (error.data ? error.data.message : null);
-      setStatusMessage(friendlyMessage + (reason ? ` Reason: ${reason}` : ''));
-      setIsError(true);
-    } finally {
-      setIsLoading(false);
-    }
-  }
 
-  const [showWarehouseModal, setShowWarehouseModal] = useState(false);
-  const [warehouses, setWarehouses] = useState([]);
-  const [selectedWarehouse, setSelectedWarehouse] = useState("");
-  const [requestMessage, setRequestMessage] = useState("");
-  const [isRequesting, setIsRequesting] = useState(false);
-  const mockWarehouses = [ { id: "WH-001", name: "Cold Storage North", location: "Nairobi", capacity: "1000 tons", available: true }, { id: "WH-002", name: "Dry Storage Central", location: "Mombasa", capacity: "800 tons", available: true }, { id: "WH-003", name: "Organic Storage West", location: "Kisumu", capacity: "500 tons", available: false }, { id: "WH-004", name: "Premium Storage East", location: "Nakuru", capacity: "1200 tons", available: true }, ];
-  const fetchWarehouses = useCallback(async () => { try { setTimeout(() => { setWarehouses(mockWarehouses.filter(wh => wh.available)); }, 500); } catch (error) { console.error("Error fetching warehouses:", error); setWarehouses([]); } }, []);
-  const handleWarehouseRequest = async () => { if (!selectedWarehouse) { setRequestMessage("Please select a warehouse"); return; } setIsRequesting(true); setRequestMessage("Processing request..."); try { setTimeout(() => { setRequestMessage(`Success! Request sent to ${selectedWarehouse}`); setIsRequesting(false); setSelectedWarehouse(""); fetchWarehouses(); }, 2000); } catch (error) { console.error("Warehouse request failed:", error); setRequestMessage("Failed to send request. Please try again."); setIsRequesting(false); } };
-  const [data, setData] = useState([]);
-  useEffect(() => { const fetchSheetData = async () => { const res = await fetch("https://script.google.com/macros/s/AKfycbxm1V-sNB2PiwhlPsaVZLIDE3BYkAHdkBbwIr3hiYi26FZ5TGtTnZRohnWmMmhgc1vK/exec?type=json"); const json = await res.json(); const parsed = json.map(entry => ({ ...entry, timestamp: new Date(entry.timestamp).toLocaleTimeString(), temperature: Number(entry.temperature), humidity: Number(entry.humidity), soil: Number(entry.soil), rain: Number(entry.rain), })); setData(parsed); }; fetchSheetData(); const interval = setInterval(fetchSheetData, 10000); return () => clearInterval(interval); }, []);
-  const graphBlock = (title, color, dataKey) => ( <div className="w-full h-[300px] p-4"> <h2 className="text-xl font-semibold mb-2">{title}</h2> <ResponsiveContainer width="100%" height="100%"> <LineChart data={data}> <CartesianGrid strokeDasharray="3 3" /> <XAxis dataKey="timestamp" /> <YAxis domain={['dataMin - 5', 'dataMax + 5']} /> <Tooltip /> <Line type="monotone" dataKey={dataKey} stroke={color} strokeWidth={2} dot={false} /> </LineChart> </ResponsiveContainer> </div> );
-
-    if (authLoading) {
-    return (
-      <div className="flex justify-center items-center min-h-screen">
-        <div className="text-lg font-semibold">Loading Dashboard...</div>
-      </div>
-    );
-  }
-
-  // 🚫 Not logged in
-  if (!user) {
-    return (
-      <div className="flex flex-col justify-center items-center min-h-screen text-center">
-        <p className="text-xl mb-4">You are not logged in.</p>
-        <p className="text-gray-600 mb-6">Please log in to access the Farmer Dashboard.</p>
-        <Link
-          href="/#signup"
-          className="bg-green-600 text-white hover:bg-green-700 rounded-full px-8 py-3 font-semibold"
-        >
-          Home
-        </Link>
-      </div>
-    );
-  }
-
-  // ❌ Logged in but wrong role
-  if (user.role !== "Farmer") {
-    return (
-      <div className="flex flex-col justify-center items-center min-h-screen text-center">
-        <p className="text-xl mb-4">Access Denied</p>
-        <p className="text-gray-600 mb-6">
-          Your role (<strong>{user.role}</strong>) does not have permission to access this dashboard.
-        </p>
-        <Link
-          href="/"
-          className="bg-blue-600 text-white hover:bg-blue-700 rounded-full px-8 py-3 font-semibold"
-        >
-          Go Back Home
-        </Link>
-      </div>
-    );
-  }
-
+  const handleAddProduct = async (e) => { e.preventDefault(); setIsProcessing(true); setStatusMessage({ text: "Submitting...", isError: false }); try { const provider = new ethers.BrowserProvider(window.ethereum); const signer = await provider.getSigner(); const contract = new ethers.Contract(contractAddress, supplyChainAbi, signer); const tx = await contract.createProduct(newProduct.name, ethers.parseUnits(newProduct.quantity, 0), newProduct.unit); await tx.wait(); setStatusMessage({ text: "Product created successfully!", isError: false }); setIsAddProductModalOpen(false); setNewProduct({ name: '', quantity: '', unit: 'kg' }); setTimeout(() => window.location.reload(), 2000); } catch (err) { setStatusMessage({ text: "Failed to create product. " + (err.reason || err.message), isError: true }); } finally { setIsProcessing(false); } };
+  const handleShipProduct = async (e) => { e.preventDefault(); if (!selectedActor) { alert("Please select a destination."); return; } setIsProcessing(true); setStatusMessage({ text: "Submitting...", isError: false }); try { const provider = new ethers.BrowserProvider(window.ethereum); const signer = await provider.getSigner(); const contract = new ethers.Contract(contractAddress, supplyChainAbi, signer); const destinationWallet = Array.from(actorMap.entries()).find(([key, value]) => value._id === selectedActor._id)?.[0]; const tx = await contract.splitAndShip(productToShip.productId, ethers.parseUnits(shipmentDetails.quantity, 0), destinationWallet); await tx.wait(); setStatusMessage({ text: "Product shipped successfully!", isError: false }); resetShipModal(); setTimeout(() => window.location.reload(), 2000); } catch (err) { setStatusMessage({ text: "Failed to ship product. " + (err.reason || err.message), isError: true }); } finally { setIsProcessing(false); } };
+  
+  const resetShipModal = () => { setIsShipModalOpen(false); setProductToShip(null); setDestinationRole(''); setSearchTerm(''); setSelectedActor(null); setShipmentDetails({ quantity: '' }); };
+  const formatTimestamp = (unixTimestamp) => new Date(Number(unixTimestamp) * 1000).toLocaleString();
+  const getRoleIcon = (role) => { switch (role) { case 'Warehouse': return <Warehouse className="w-8 h-8 text-gray-500" />; case 'Collection Point': return <Building className="w-8 h-8 text-gray-500" />; case 'Processing Unit': return <Factory className="w-8 h-8 text-gray-500" />; case 'Retailer': return <ShoppingBasket className="w-8 h-8 text-gray-500" />; default: return <Building className="w-8 h-8 text-gray-400"/>; } };
+  
+  if (authLoading) return <div className="flex justify-center items-center min-h-screen"><div className="text-lg font-semibold">Loading Dashboard...</div></div>;
+  if (!user) return <div className="flex flex-col justify-center items-center min-h-screen text-center"><p className="text-xl mb-4">You are not logged in.</p><Link href="/#signup" className="bg-green-600 text-white hover:bg-green-700 rounded-full px-8 py-3 font-semibold">Home</Link></div>;
+  if (user.role !== "Farmer") return <div className="flex flex-col justify-center items-center min-h-screen text-center"><p className="text-xl mb-4">Access Denied</p><p className="text-gray-600 mb-6">Your role (<strong>{user.role}</strong>) does not have permission to access this dashboard.</p><Link href="/" className="bg-blue-600 text-white hover:bg-blue-700 rounded-full px-8 py-3 font-semibold">Go Back Home</Link></div>;
 
   return (
-    <div className="flex flex-col min-h-screen">
-      <header className="w-full py-4 px-6 md:px-12 lg:px-20 bg-white shadow-sm sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="bg-green-600 rounded-full p-1">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a10 10 0 1 0 10 10H12V2z" /><path d="M21 12a9 9 0 0 0-9-9v9h9z" /></svg>
-            </div>
-            <span className="font-bold text-lg">Innovest AgriChain</span>
-          </Link>
-          <div className="flex items-center gap-4">
-            <span className="hidden sm:inline text-gray-700 font-medium">Farmer</span>
-            <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center font-bold text-green-700 border-2 border-green-200">
-                {user.name.charAt(0).toUpperCase()}
-            </div>
-          <button onClick={logout} className="p-2 bg-red-500 text-white rounded">Logout</button>
+    <div className="flex flex-col min-h-screen bg-gray-50">
+      <header className="w-full py-4 px-6 bg-white shadow-sm sticky top-0 z-40"><div className="max-w-7xl mx-auto flex items-center justify-between"><Link href="/" className="flex items-center gap-2"><Leaf className="w-7 h-7 text-green-600" /><span className="font-bold text-lg">AgriChain Farmer</span></Link><div className="flex items-center gap-4"><span className="hidden sm:inline text-gray-700 font-medium">Welcome, {user.name}</span><button onClick={logout} className="flex items-center gap-2 p-2 bg-red-500 text-white rounded-md hover:bg-red-600"><LogOut className="w-4 h-4" />Logout</button></div></div></header>
+      <main className="flex-grow">
+        <section className="bg-green-50 py-12 md:py-20"><div className="max-w-7xl mx-auto px-6 md:px-12 lg:px-20"><div className="flex flex-col md:flex-row items-center gap-8"><div className="md:w-1/2"><h1 className="text-3xl md:text-4xl lg:text-5xl font-bold text-gray-900 mb-4">Welcome, {user.name}!</h1><p className="text-lg text-gray-600 mb-6">Manage your farm's supply chain data, track shipments, and receive instant payments—all in one secure blockchain-powered platform.</p><div className="flex gap-4"><Link href="/register-farm" className="bg-green-600 text-white hover:bg-green-700 rounded-full px-6 py-3 text-sm font-semibold">Register New Farm</Link><a href="#farm-management" className="bg-white text-green-600 hover:bg-gray-100 rounded-full px-6 py-3 text-sm font-semibold border border-green-600">Manage Products</a></div></div><div className="md:w-1/2"><img src="https://plus.unsplash.com/premium_photo-1682125843235-8b31e5800095?q=80&w=2070&auto=format&fit=crop" alt="Farmer" className="rounded-lg shadow-lg" /></div></div></div></section>
+        <section id="farm-management" className="py-12"><div className="max-w-7xl mx-auto px-6">{!selectedFarm ? (<div className="bg-white p-8 rounded-xl shadow-md text-center"><h2 className="text-2xl font-semibold mb-4">Select Your Farm to Begin</h2><p className="text-gray-600 mb-6">Connect your wallet to select one of your admin-approved farms.</p>{isLoadingFarms ? ( <Loader2 className="animate-spin h-8 w-8 text-green-600 mx-auto" /> ) : approvedFarms.length > 0 ? (<button onClick={handleSelectFarm} className="inline-flex items-center gap-2 bg-green-600 text-white hover:bg-green-700 rounded-full px-8 py-3 font-semibold"><Wallet className="w-5 h-5" />Connect & Select Farm</button>) : (<div className="text-center p-6 border-2 border-dashed rounded-lg"><p className="text-gray-700 font-medium mb-4">You have no approved farms yet.</p><Link href="/register-farm" className="bg-blue-600 text-white hover:bg-blue-700 rounded-full px-6 py-3 text-sm font-semibold">Register a New Farm</Link></div>)}{statusMessage.text && <p className={`mt-4 text-sm ${statusMessage.isError ? 'text-red-600' : 'text-green-600'}`}>{statusMessage.text}</p>}</div>) : (<div><div className="bg-white p-6 rounded-xl shadow-md mb-8"><div className="flex justify-between items-center"><div><h2 className="text-2xl font-semibold text-green-700">{selectedFarm.farmName}</h2><p className="text-sm text-gray-500 break-all">Wallet: {selectedFarm.walletAddress}</p></div><button onClick={() => setSelectedFarm(null)} className="text-sm font-semibold text-blue-600 hover:underline">Change Farm</button></div></div><div className="bg-white p-6 rounded-xl shadow-md mb-8"><div className="border-b border-gray-200 mb-6"><nav className="flex gap-6"><button onClick={() => setActiveTab('myProducts')} className={`py-3 px-1 border-b-2 font-medium text-sm ${activeTab === 'myProducts' ? 'border-green-500 text-green-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>Products at Farm</button><button onClick={() => setActiveTab('shipped')} className={`py-3 px-1 border-b-2 font-medium text-sm ${activeTab === 'shipped' ? 'border-green-500 text-green-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>Shipped Products</button></nav></div><div className="flex justify-end mb-4"><button onClick={() => setIsAddProductModalOpen(true)} className="inline-flex items-center gap-2 bg-green-600 text-white hover:bg-green-700 rounded-md px-4 py-2 font-semibold text-sm"><PlusCircle className="w-5 h-5"/>Add New Product</button></div>{statusMessage.text && <div className={`mb-4 p-3 rounded-md text-sm ${statusMessage.isError ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>{statusMessage.text}</div>}{isLoadingProducts ? (<div className="text-center py-8"><Loader2 className="animate-spin h-8 w-8 text-green-600 mx-auto" /></div>) : (<div>{activeTab === 'myProducts' && (<div className="space-y-4">{productsAtFarm.length > 0 ? productsAtFarm.map(p => (<div key={p.productId.toString()} className="bg-gray-50 border rounded-lg p-4 flex items-center justify-between transition hover:shadow-md"><div className="flex items-center gap-4"><Package className="w-8 h-8 text-green-600 flex-shrink-0"/><div className="flex-grow"><div><span className="font-bold text-gray-800">{p.name}</span><span className="text-xs text-gray-400 ml-2">#{p.productId.toString()}</span></div><p className="text-sm text-gray-600">{p.quantity.toString()} {p.unit}</p><p className="text-xs text-gray-400 mt-1">Created: {formatTimestamp(p.history[0].timestamp)}</p></div></div><button onClick={() => { setProductToShip(p); setIsShipModalOpen(true); }} className="inline-flex items-center gap-2 bg-blue-600 text-white text-sm font-semibold px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"><Truck className="w-4 h-4"/>Ship</button></div>)) : <p className="text-center py-4 text-gray-500">No available products at this farm.</p>}</div>)}{activeTab === 'shipped' && (<div className="space-y-4">{productsShipped.length > 0 ? productsShipped.map(p => { const shippedToAddress = ethers.getAddress(p.destinationAddress); const destination = actorMap.get(shippedToAddress); return (<div key={p.productId.toString()} className="bg-gray-50 border rounded-lg p-4 flex items-center justify-between"><div className="flex items-center gap-4 flex-grow"><div className="flex-shrink-0"><Package className="w-8 h-8 text-blue-600"/></div><div className="flex-grow"><div><span className="font-bold text-gray-800">{p.name}</span><span className="text-xs text-gray-400 ml-2">#{p.productId.toString()}</span></div><p className="text-sm text-gray-600">{p.quantity.toString()} {p.unit}</p></div></div><div className="flex-shrink-0 mx-4"><ArrowRight className="w-6 h-6 text-gray-400"/></div><div className="flex items-center gap-4 flex-grow"><div className="flex-shrink-0">{destination ? getRoleIcon(destination.role) : <Building className="w-8 h-8 text-gray-400"/>}</div><div className="flex-grow"><div><span className="font-bold text-gray-800">{destination?.name || 'Unknown Destination'}</span></div><p className="text-sm text-gray-600">{destination?.role || 'N/A'}</p><p className="text-xs text-gray-400 mt-1">Shipped: {formatTimestamp(p.history[p.history.length-1].timestamp)}</p></div></div><div className="ml-4 text-center flex-shrink-0"><div className="text-xs font-semibold text-yellow-700 bg-yellow-100 px-2 py-1 rounded-full">In Transit</div></div></div>);}) : <p className="text-center py-4 text-gray-500">No products have been shipped from this farm.</p>}</div>)}</div>)}</div><div className="mt-12"><h3 className="text-2xl font-semibold mb-4 text-gray-800">Live Farm Analytics (Demo Data)</h3><div className="grid grid-cols-1 md:grid-cols-2 gap-6">{graphBlock("Live Temperature (°C)", "#FF5733", "temperature")}{graphBlock("Live Humidity (%)", "#2980b9", "humidity")}{graphBlock("Live Soil Moisture", "#27ae60", "soil")}{graphBlock("Live Rain Level (mm)", "#8e44ad", "rain")}</div></div></div>)}</div></section>
+      </main>
 
-          </div>
-        </div>
-      </header>
-
-      <section className="bg-green-50 py-12 md:py-20">
-        <div className="max-w-7xl mx-auto px-6 md:px-12 lg:px-20">
-          <div className="flex flex-col md:flex-row items-center gap-8">
-            <div className="md:w-1/2">
-              <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold text-gray-900 mb-4">
-                Welcome, {user.name}!
-              </h1>
-              <p className="text-lg text-gray-600 mb-6">
-                Manage your farm's supply chain data, track shipments, and receive instant payments—all in one secure blockchain-powered platform.
-              </p>
-              <div className="flex gap-4">
-                <Link href="/register-farm" className="bg-green-600 text-white hover:bg-green-700 rounded-full px-6 py-3 text-sm font-semibold">
-                  Register Farm
-                </Link>
-                <Link href="#scan-section" className="bg-white text-green-600 hover:bg-gray-100 rounded-full px-6 py-3 text-sm font-semibold border border-green-600">
-                  Register Product
-                </Link>
-              </div>
-            </div>
-            <div className="md:w-1/2">
-              <img src="https://plus.unsplash.com/premium_photo-1682125843235-8b31e5800095?q=80&w=2070&auto=format&fit=crop" alt="Farmer using AgriChain" className="rounded-lg shadow-lg" />
-            </div>
-          </div>
-        </div>
-      </section>
+      {isAddProductModalOpen && (<div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4"><div className="bg-white rounded-lg shadow-xl w-full max-w-lg"><div className="p-6 border-b flex items-center gap-4"><div className="bg-green-100 p-3 rounded-full"><PackagePlus className="w-6 h-6 text-green-600" /></div><div><h3 className="text-xl font-semibold">Create New Product Batch</h3><p className="text-sm text-gray-500">Add a new harvest to the blockchain for your farm.</p></div></div><form onSubmit={handleAddProduct} className="p-6 space-y-5"><div><label htmlFor="productName" className="text-sm font-medium text-gray-700 block mb-1">Product Name</label><input id="productName" type="text" value={newProduct.name} onChange={(e) => setNewProduct({...newProduct, name: e.target.value})} className="w-full border-gray-300 rounded-md p-2 shadow-sm focus:ring-green-500 focus:border-green-500" placeholder="e.g., Organic Mangoes" required/></div><div><label htmlFor="quantity" className="text-sm font-medium text-gray-700 block mb-1">Quantity & Unit</label><div className="mt-1 grid grid-cols-3 gap-2"><input id="quantity" type="number" value={newProduct.quantity} onChange={(e) => setNewProduct({...newProduct, quantity: e.target.value})} className="col-span-2 border-gray-300 rounded-md p-2 shadow-sm focus:ring-green-500 focus:border-green-500" placeholder="e.g., 500" required/><select value={newProduct.unit} onChange={(e) => setNewProduct({...newProduct, unit: e.target.value})} className="col-span-1 border-gray-300 rounded-md p-2 shadow-sm bg-white focus:ring-green-500 focus:border-green-500">{units.map(u => (<option key={u} value={u}>{u}</option>))}</select></div></div><div className="pt-4 flex justify-end gap-3 border-t mt-6"><button type="button" onClick={() => {setIsAddProductModalOpen(false); setNewProduct({ name: '', quantity: '', unit: 'kg' });}} className="px-4 py-2 bg-gray-200 text-gray-800 rounded-md text-sm font-medium hover:bg-gray-300">Cancel</button><button type="submit" disabled={isProcessing} className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-md text-sm font-medium hover:bg-green-700 disabled:bg-green-300">{isProcessing && <Loader2 className="w-4 h-4 animate-spin"/>}{isProcessing ? "Processing..." : "Create Product"}</button></div></form></div></div>)}
+      {isShipModalOpen && productToShip && (<div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4"><div className="bg-white rounded-lg shadow-xl w-full max-w-2xl"><div className="p-6 border-b flex items-center gap-4"><div className="bg-blue-100 p-3 rounded-full"><Truck className="w-6 h-6 text-blue-600" /></div><div><h3 className="text-xl font-semibold">Ship Product Batch #{productToShip.productId.toString()}</h3><p className="text-sm text-gray-500">Create a new shipment on the blockchain.</p></div></div><form onSubmit={handleShipProduct} className="p-6"><div className="space-y-6"><div><div className="text-sm font-medium text-gray-500">Product</div><p className="text-lg font-semibold text-gray-800">{productToShip.name}</p></div><div className="grid grid-cols-2 gap-6"><div><div className="text-sm font-medium text-gray-500">Total Available Quantity</div><p className="text-lg font-semibold text-gray-800">{productToShip.quantity.toString()} {productToShip.unit}</p></div><div><label htmlFor="shipQuantity" className="text-sm font-medium text-gray-700 block mb-1">Quantity to Ship</label><div className="flex items-center"><input id="shipQuantity" type="number" max={productToShip.quantity.toString()} value={shipmentDetails.quantity} onChange={(e) => setShipmentDetails({...shipmentDetails, quantity: e.target.value})} className="w-full border-gray-300 rounded-l-md p-2 shadow-sm focus:ring-blue-500 focus:border-blue-500" required/><span className="inline-flex items-center px-3 text-sm text-gray-600 bg-gray-100 border border-l-0 border-gray-300 rounded-r-md h-10">{productToShip.unit}</span></div></div></div><div><div className="text-sm font-medium text-gray-700 block mb-1">Destination</div><div className="space-y-3 p-4 border rounded-md bg-gray-50">{selectedActor ? (<div className="flex justify-between items-center"><div className="font-medium text-green-700">{selectedActor.name} <span className="text-xs text-gray-500">({selectedActor.role})</span></div><button type="button" onClick={() => setSelectedActor(null)} className="p-1 text-red-500 hover:bg-red-100 rounded-full"><X className="w-4 h-4"/></button></div>) : (<div className="space-y-3"><div className="grid grid-cols-2 gap-4"><div><label htmlFor="destRole" className="text-xs font-medium text-gray-600">Step 1: Select Type</label><select id="destRole" value={destinationRole} onChange={(e) => {setDestinationRole(e.target.value); setSearchTerm('');}} className="w-full border-gray-300 rounded-md p-2 shadow-sm bg-white focus:ring-blue-500 focus:border-blue-500"><option value="">-- Select Role --</option>{shippableRoles.map(r => (<option key={r} value={r}>{r}</option>))}</select></div><div><label htmlFor="destSearch" className="text-xs font-medium text-gray-600">Step 2: Search Name</label><div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400"/><input id="destSearch" type="text" placeholder="Search..." disabled={!destinationRole} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-10 p-2 border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 disabled:bg-gray-100"/></div></div></div>{destinationRole && (<div className="max-h-32 overflow-y-auto border rounded-md">{filteredActors.length > 0 ? filteredActors.map(actor => (<div key={actor._id} onClick={() => { setSelectedActor(actor); setSearchTerm(actor.name); }} className="p-2 cursor-pointer hover:bg-blue-50 text-sm">{actor.name}</div>)) : (<p className="p-2 text-sm text-gray-500">No results found.</p>)}</div>)}</div>)}</div></div></div><div className="pt-6 flex justify-end gap-3 border-t mt-6"><button type="button" onClick={resetShipModal} className="px-4 py-2 bg-gray-200 text-gray-800 rounded-md text-sm font-medium hover:bg-gray-300">Cancel</button><button type="submit" disabled={isProcessing || !selectedActor} className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700 disabled:bg-blue-300">{isProcessing && <Loader2 className="w-4 h-4 animate-spin"/>}{isProcessing ? "Shipping..." : "Confirm & Ship"}</button></div></form></div></div>)}
       
-      <section id="scan-section" className="py-16 bg-white">
-        <div className="max-w-3xl mx-auto px-6">
-          <div className="bg-green-50 p-8 rounded-xl shadow-sm border border-green-100">
-            <h3 className="text-xl font-semibold text-gray-800 mb-6">Enter Product Details</h3>
-            <form className="space-y-4" onSubmit={handleSubmitToBlockchain}>
-              <div>
-                <label htmlFor="farmerId" className="block text-sm font-medium text-gray-700 mb-1">Farmer ID (auto-filled)</label>
-                <input type="text" id="farmerId" name="farmerId" readOnly value={productFormData.farmerId} className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-100 cursor-not-allowed" />
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="productType" className="block text-sm font-medium text-gray-700 mb-1">Product Type</label>
-                  <select id="productType" name="productType" value={productFormData.productType} onChange={handleProductFormChange} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500" ><option value="">Select type...</option><option value="grains">Grains</option><option value="vegetables">Vegetables</option><option value="fruits">Fruits</option><option value="dairy">Dairy</option><option value="meat">Meat</option><option value="other">Other</option></select>
-                </div>
-                <div>
-                  <label htmlFor="productName" className="block text-sm font-medium text-gray-700 mb-1">Product Name *</label>
-                  <input type="text" id="productName" name="productName" required value={productFormData.productName} onChange={handleProductFormChange} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500" placeholder="e.g., Organic Apples" />
-                </div>
-                <div>
-                  <label htmlFor="harvestDate" className="block text-sm font-medium text-gray-700 mb-1">Harvest Date</label>
-                  <input type="date" id="harvestDate" name="harvestDate" value={productFormData.harvestDate} onChange={handleProductFormChange} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500" />
-                </div>
-                <div>
-                  <label htmlFor="quantity" className="block text-sm font-medium text-gray-700 mb-1">Product Quantity *</label>
-                  <input type="text" id="quantity" name="quantity" required value={productFormData.quantity} onChange={handleProductFormChange} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500" placeholder="e.g., 100 kg" />
-                </div>
-              </div>
-              {statusMessage && ( <div className={`mt-4 p-3 rounded-md text-sm ${isError ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}> {statusMessage} </div> )}
-              <div><button type="submit" disabled={isLoading} className="w-full bg-green-600 text-white hover:bg-green-700 rounded-lg px-6 py-3 text-base font-semibold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed" >{isLoading ? "Submitting..." : "Add Product to Blockchain"}</button></div>
-            </form>
-          </div>
-          <div className="mt-12">
-            <h3 className="text-xl font-semibold text-gray-900 mb-4">Recently Added Products</h3>
-            <div className="bg-green-50 p-6 rounded-lg shadow-sm border border-green-100">
-                {isFetchingProducts && <p className="text-center text-gray-600 py-4">Loading products...</p>}
-                {fetchProductsError && <p className="text-center text-red-600 py-4">{fetchProductsError}</p>}
-                {!isFetchingProducts && !fetchProductsError && recentProducts.length === 0 && ( <p className="text-center text-gray-600 py-4">No products found on the blockchain yet.</p> )}
-                {!isFetchingProducts && !fetchProductsError && recentProducts.length > 0 && (
-                    <div className="overflow-x-auto">
-                        <table className="min-w-full">
-                            <thead><tr className="border-b"><th className="text-left py-3 px-4 text-sm font-medium text-gray-600">Date Added</th><th className="text-left py-3 px-4 text-sm font-medium text-gray-600">Product Name</th><th className="text-left py-3 px-4 text-sm font-medium text-gray-600">Farmer ID</th><th className="text-left py-3 px-4 text-sm font-medium text-gray-600">Type</th><th className="text-left py-3 px-4 text-sm font-medium text-gray-600">Quantity</th></tr></thead>
-                            <tbody>
-                                {recentProducts.map((product) => (
-                                    <tr key={product.id} className="border-b hover:bg-green-100"><td className="py-3 px-4 text-sm text-gray-700">{formatTimestamp(product.timestamp)}</td><td className="py-3 px-4 text-sm text-gray-700">{product.productName}</td><td className="py-3 px-4 text-sm text-gray-700">{product.farmerId}</td><td className="py-3 px-4 text-sm text-gray-700">{product.productType || 'N/A'}</td><td className="py-3 px-4 text-sm text-gray-700">{product.quantity}</td></tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-                <div className="mt-4 text-center">
-                    <button onClick={fetchRecentProducts} disabled={isFetchingProducts} className="bg-blue-500 hover:bg-blue-600 text-white text-sm font-semibold py-2 px-4 rounded disabled:opacity-50">
-                        {isFetchingProducts ? 'Refreshing...' : 'Refresh Products'}
-                    </button>
-                </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4">
-        {graphBlock("Live Temperature", "#FF5733", "temperature")}
-        {graphBlock("Live Humidity", "#2980b9", "humidity")}
-        {graphBlock("Live Soil Moisture", "#27ae60", "soil")}
-        {graphBlock("Live Rain Level", "#8e44ad", "rain")}
-      </div>
-
-      <section className="py-16 bg-gray-50">
-        <div className="max-w-7xl mx-auto px-6 md:px-12 lg:px-20">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold text-gray-900 mb-4">Warehouse Services</h2>
-            <p className="text-lg text-gray-600 max-w-3xl mx-auto">Store your harvest in certified warehouses with optimal conditions and full traceability.</p>
-          </div>
-          <div className="bg-white p-8 rounded-xl shadow-sm border border-gray-200 max-w-4xl mx-auto">
-            <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-8">
-              <div>
-                <h3 className="text-xl font-semibold text-gray-800">Need Storage Space?</h3>
-                <p className="text-gray-600 mt-2">Request space in our network of certified warehouses with temperature control and real-time monitoring.</p>
-              </div>
-              <button onClick={() => { setShowWarehouseModal(true); fetchWarehouses(); }} className="bg-green-600 text-white hover:bg-green-700 rounded-full px-8 py-3 text-base font-semibold whitespace-nowrap">Request Warehouse</button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">
-              <div className="bg-green-50 p-6 rounded-lg"><div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center mb-4"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg></div><h4 className="font-semibold mb-2">Secure Storage</h4><p className="text-sm text-gray-600">24/7 monitored facilities with controlled access</p></div>
-              <div className="bg-green-50 p-6 rounded-lg"><div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center mb-4"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg></div><h4 className="font-semibold mb-2">Optimal Conditions</h4><p className="text-sm text-gray-600">Temperature and humidity controlled environments</p></div>
-              <div className="bg-green-50 p-6 rounded-lg"><div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center mb-4"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg></div><h4 className="font-semibold mb-2">Instant Booking</h4><p className="text-sm text-gray-600">Reserve space instantly with smart contracts</p></div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {showWarehouseModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-xl shadow-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="p-6">
-              <div className="flex justify-between items-center mb-6"><h3 className="text-2xl font-bold text-gray-900">Request Warehouse Space</h3><button onClick={() => setShowWarehouseModal(false)} className="text-gray-500 hover:text-gray-700"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button></div>
-              <div className="mb-6">
-                <h4 className="font-semibold mb-3">Available Warehouses</h4>
-                {warehouses.length === 0 ? (<p className="text-gray-500 py-4">No available warehouses found. Please check back later.</p>) : (
-                  <div className="space-y-3">
-                    {warehouses.map(warehouse => (<div key={warehouse.id} className={`p-4 border rounded-lg cursor-pointer transition-colors ${selectedWarehouse === warehouse.id ? 'border-green-500 bg-green-50' : 'border-gray-200 hover:bg-gray-50'}`} onClick={() => setSelectedWarehouse(warehouse.id)}><div className="flex justify-between items-start"><div><h5 className="font-medium">{warehouse.name}</h5><p className="text-sm text-gray-600">{warehouse.location} • {warehouse.capacity}</p></div>{selectedWarehouse === warehouse.id && (<div className="bg-green-100 text-green-800 rounded-full p-1"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></div>)}</div></div>))}
-                  </div>
-                )}
-              </div>
-              {requestMessage && (<div className={`mb-4 p-3 rounded-md ${requestMessage.includes("Success") ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{requestMessage}</div>)}
-              <div className="flex justify-end gap-3 pt-4"><button onClick={() => setShowWarehouseModal(false)} className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50">Cancel</button><button onClick={handleWarehouseRequest} disabled={isRequesting || !selectedWarehouse} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed">{isRequesting ? "Sending Request..." : "Confirm Request"}</button></div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <section className="py-16 bg-white">
-        <div className="max-w-7xl mx-auto px-6 md:px-12 lg:px-20">
-          <h2 className="text-3xl font-bold text-center mb-12">What You Can Do</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            <div className="bg-green-50 p-6 rounded-lg shadow-sm border border-green-100"><div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mb-4"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-green-600"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg></div><h3 className="text-xl font-semibold mb-2">Register Farm</h3><p className="text-gray-600 mb-4">Securely register your farm on the blockchain with verified location and certification data.</p><Link href="/register-farm" className="text-green-600 font-medium text-sm">Get Started →</Link></div>
-            <div className="bg-green-50 p-6 rounded-lg shadow-sm border border-green-100"><div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mb-4"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-green-600"><path d="M12 2a10 10 0 1 0 10 10 4 4 0 0 1-5-5 4 4 0 0 1-5-5" /><path d="M8.5 8.5v.01" /><path d="M16 15.5v.01" /><path d="M12 12v.01" /><path d="M11 17v.01" /><path d="M7 14v.01" /></svg></div><h3 className="text-xl font-semibold mb-2">Log Harvest Data</h3><p className="text-gray-600 mb-4">Record harvest details (batch, weight, quality) immutably on-chain for full traceability.</p><Link href="/log-harvest" className="text-green-600 font-medium text-sm">Log Now →</Link></div>
-            <div className="bg-green-50 p-6 rounded-lg shadow-sm border border-green-100"><div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mb-4"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-green-600"><path d="M3 3h18v18H3z" /><path d="M12 8v8" /><path d="M8 12h8" /></svg></div><h3 className="text-xl font-semibold mb-2">Track Shipments</h3><p className="text-gray-600 mb-4">Monitor real-time location and condition of your products as they move through the supply chain.</p><Link href="/track-shipments" className="text-green-600 font-medium text-sm">View Map →</Link></div>
-          </div>
-        </div>
-      </section>
-
       <Footer />
     </div>
   );

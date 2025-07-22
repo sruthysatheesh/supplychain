@@ -4,5 +4,12 @@ pragma solidity ^0.8.20;
 interface IProcessingUnit {
     function receiveProduct(uint256 _productId) external;
     function splitAndShip(uint256 _sourceProductId, uint256 _quantity, address _destination) external;
-    // Add any specific processing functions here if needed, e.g., process()
+    
+    // --- NEW: Function to transform a product ---
+    function processProduct(
+        uint256 _sourceProductId,
+        string memory _newProductName,
+        uint256 _newQuantity,
+        string memory _newUnit
+    ) external;
 }

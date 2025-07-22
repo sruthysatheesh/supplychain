@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-// Import all building blocks
 import "./storage/Roles.sol";
 import "./storage/Products.sol";
 import "./interfaces/IFarm.sol";
@@ -10,11 +9,6 @@ import "./interfaces/IWarehouse.sol";
 import "./interfaces/IProcessingUnit.sol";
 import "./interfaces/IRetailer.sol";
 
-/**
- * @title SupplyChain
- * @dev This is the main contract that orchestrates the entire supply chain.
- * It is the ONLY contract that should be deployed.
- */
 contract SupplyChain is
     Roles,
     Products,
@@ -24,14 +18,11 @@ contract SupplyChain is
     IProcessingUnit,
     IRetailer
 {
-    // --- Constructor ---
     constructor() {
         owner = msg.sender;
-        // The contract deployer is automatically the first Admin.
         _grantInitialAdmin(msg.sender);
     }
 
-    // --- Internal Role Granting Helpers ---
     function _grantRole(address _actor, Role _role) internal {
         require(!isRegistered[_actor], "Address is already registered with a role.");
         roles[_actor] = _role;
@@ -45,25 +36,47 @@ contract SupplyChain is
         emit RoleGranted(_adminAddress, Role.ADMIN);
     }
 
-    // --- Role Management ---
-    function addAdmin(address _newAdmin) public onlyOwner {
-        require(!isRegistered[_newAdmin], "Address is already registered.");
-        roles[_newAdmin] = Role.ADMIN;
-        isRegistered[_newAdmin] = true;
-        emit RoleGranted(_newAdmin, Role.ADMIN);
-    }
-    
-    function addFarm(address _farmAddress) public onlyAdmin {
+    // --- NEW: Admin-only function to approve and register a Farm ---
+    function addFarmAndProfile(
+        address _farmAddress,
+        string memory _name,
+        string memory _phone,
+        string memory _locationCoordinates
+    ) public onlyAdmin {
         _grantRole(_farmAddress, Role.FARM);
+        actorProfiles[_farmAddress] = ActorProfile(_name, _phone, _locationCoordinates, true);
+        emit ProfileUpdated(_farmAddress, _name);
     }
 
-    function claimCollectionPointRole() public { _grantRole(msg.sender, Role.COLLECTION_POINT); }
-    function claimWarehouseRole() public { _grantRole(msg.sender, Role.WAREHOUSE); }
-    function claimProcessingUnitRole() public { _grantRole(msg.sender, Role.PROCESSING_UNIT); }
-    function claimRetailerRole() public { _grantRole(msg.sender, Role.RETAILER); }
+    function claimAdminRole(string memory _name, string memory _phone) public {
+        _grantRole(msg.sender, Role.ADMIN);
+        actorProfiles[msg.sender] = ActorProfile(_name, _phone, "", true);
+        emit ProfileUpdated(msg.sender, _name);
+    }
 
+    function claimCollectionPointRole(string memory _name, string memory _phone, string memory _locationCoordinates) public {
+        _grantRole(msg.sender, Role.COLLECTION_POINT);
+        actorProfiles[msg.sender] = ActorProfile(_name, _phone, _locationCoordinates, true);
+        emit ProfileUpdated(msg.sender, _name);
+    }
 
-    // --- Core Product Functions ---
+    function claimWarehouseRole(string memory _name, string memory _phone, string memory _locationCoordinates) public {
+        _grantRole(msg.sender, Role.WAREHOUSE);
+        actorProfiles[msg.sender] = ActorProfile(_name, _phone, _locationCoordinates, true);
+        emit ProfileUpdated(msg.sender, _name);
+    }
+
+    function claimProcessingUnitRole(string memory _name, string memory _phone, string memory _locationCoordinates) public {
+        _grantRole(msg.sender, Role.PROCESSING_UNIT);
+        actorProfiles[msg.sender] = ActorProfile(_name, _phone, _locationCoordinates, true);
+        emit ProfileUpdated(msg.sender, _name);
+    }
+
+    function claimRetailerRole(string memory _name, string memory _phone, string memory _locationCoordinates) public {
+        _grantRole(msg.sender, Role.RETAILER);
+        actorProfiles[msg.sender] = ActorProfile(_name, _phone, _locationCoordinates, true);
+        emit ProfileUpdated(msg.sender, _name);
+    }
 
     function createProduct(string memory _name, uint256 _quantity, string memory _unit) public override onlyRole(Role.FARM) {
         uint256 id = productCounter;
@@ -112,7 +125,34 @@ contract SupplyChain is
         emit ProductStateChanged(_productId, p.currentState);
     }
     
-    // --- Helper Functions ---
+    function processProduct(
+        uint256 _sourceProductId,
+        string memory _newProductName,
+        uint256 _newQuantity,
+        string memory _newUnit
+    ) public override onlyRole(Role.PROCESSING_UNIT) {
+        Product storage sourceProduct = products[_sourceProductId];
+        require(sourceProduct.currentOwner == msg.sender, "Caller is not the owner of the source product.");
+        require(sourceProduct.currentState == State.AT_PROCESSING_UNIT, "Product must be at the processing unit.");
+
+        uint256 originalQuantity = sourceProduct.quantity;
+        sourceProduct.quantity = 0;
+        sourceProduct.currentState = State.PROCESSED;
+
+        uint256 newId = productCounter;
+        products[newId] = Product(newId, _sourceProductId, _newProductName, _newQuantity, _newUnit, State.AT_PROCESSING_UNIT, msg.sender, address(0), new HistoryEvent[](0));
+        
+        string memory sourceHistoryDetails = string.concat("Processed ", uint2str(originalQuantity), " ", sourceProduct.unit, " into new Product #", uint2str(newId), " (", _newProductName, ")");
+        _addHistory(_sourceProductId, sourceHistoryDetails);
+        emit ProductStateChanged(_sourceProductId, State.PROCESSED);
+
+        string memory newHistoryDetails = string.concat("Created from processing Product #", uint2str(_sourceProductId));
+        _addHistory(newId, newHistoryDetails);
+        emit ProductCreated(newId, _sourceProductId, _newProductName, _newQuantity);
+        
+        productCounter++;
+    }
+
     function _addHistory(uint256 _productId, string memory _details) internal {
         products[_productId].history.push(HistoryEvent(msg.sender, roles[msg.sender], block.timestamp, _details));
     }
@@ -128,8 +168,11 @@ contract SupplyChain is
         return string(bstr);
     }
 
-    // --- View Functions ---
     function getProduct(uint256 _productId) external view returns (Product memory) {
         return products[_productId];
+    }
+
+    function getActorProfile(address _actorAddress) external view returns (ActorProfile memory) {
+        return actorProfiles[_actorAddress];
     }
 }

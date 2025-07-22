@@ -20,12 +20,26 @@ contract Roles {
         RETAILER 
     }
 
+    // --- NEW: Struct to hold profile data for each actor ---
+    struct ActorProfile {
+        string name;
+        string phone;
+        string locationCoordinates; // e.g., "40.7128,-74.0060"
+        bool isCreated; // Flag to check if profile exists
+    }
+
     // --- State Variables ---
     mapping(address => Role) public roles;
     mapping(address => bool) public isRegistered;
+    // --- NEW: Mapping from an address to their profile ---
+    mapping(address => ActorProfile) public actorProfiles;
+
 
     // --- Events ---
     event RoleGranted(address indexed actor, Role role);
+    // --- NEW: Event for profile updates ---
+    event ProfileUpdated(address indexed actor, string name);
+
 
     // --- Modifiers ---
     modifier onlyOwner() {
