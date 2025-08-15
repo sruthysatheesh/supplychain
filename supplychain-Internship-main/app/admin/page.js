@@ -41,7 +41,7 @@ export default function AdminPage() {
   }, []);
 
   const handleApprove = async (farm) => {
-    if (!farm.walletAddress || !farm.farmerDetails?.name || !farm.farmerDetails?.Phone || !farm.coordinates) {
+    if (!farm.walletAddress || !farm.farmerDetails?.name || !farm.farmerDetails?.phone || !farm.coordinates) {
       alert("Error: Missing required farm details (wallet, name, phone, or coordinates) for blockchain registration.");
       return;
     }
@@ -59,7 +59,7 @@ export default function AdminPage() {
       const tx = await supplyChainContract.addFarmAndProfile(
         farm.walletAddress,
         farm.farmerDetails.name,
-        farm.farmerDetails.Phone,
+        farm.farmerDetails.phone,
         farm.coordinates
       );
       

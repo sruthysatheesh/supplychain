@@ -12,7 +12,10 @@ services:
       - --host-allowlist=*
       - --logging=INFO
     ports:
-      - "8545:8545" # RPC-HTTP
-      - "8546:8546" # RPC-WS
-      - "30303:30303" # P2P
-      - "30303:30303/udp" # P2P
+      - "8545:8545"  # RPC-HTTP
+      - "8546:8546"  # RPC-WS
+      - "30303:30303"  # P2P
+      - "30303:30303/udp"  # P2P
+
+  
+
