@@ -53,6 +53,7 @@ handler.post(async (req, res) => {
       region: req.body.region,
       address: req.body.address,
       coordinates: req.body.coordinates,
+      phone: req.body.phone,
       walletAddress: req.body.walletAddress,
       organicCertified: req.body.organicCertified === 'true',
       fairtradeCertified: req.body.fairtradeCertified === 'true',

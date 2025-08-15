@@ -41,7 +41,7 @@ export default function AdminPage() {
   }, []);
 
   const handleApprove = async (farm) => {
-    if (!farm.walletAddress || !farm.farmerDetails?.name || !farm.farmerDetails?.phone || !farm.coordinates) {
+    if (!farm.walletAddress || !farm.farmName || !farm.phone || !farm.coordinates) {
       alert("Error: Missing required farm details (wallet, name, phone, or coordinates) for blockchain registration.");
       return;
     }
