@@ -43,6 +43,7 @@ export default function RegisterFarm() {
     formData.append('region', form["region"].value);
     formData.append('address', form["address"].value);
     formData.append('coordinates', form["coordinates"].value);
+    formData.append('phone', form["phone"].value);
     formData.append('walletAddress', form["wallet-address"].value);
     formData.append('organicCertified', form["organic-certified"].checked);
     formData.append('fairtradeCertified', form["fairtrade-certified"].checked);
@@ -174,6 +175,10 @@ export default function RegisterFarm() {
                   <div>
                     <label htmlFor="coordinates" className="block text-sm font-medium text-gray-700 mb-1">GPS Coordinates</label>
                     <input type="text" id="coordinates" name="coordinates" className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500" placeholder="Latitude, Longitude" />
+                  </div>
+                  <div>
+                    <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+                    <input type="text" id="phone" name="phone" className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500" placeholder="Latitude, Longitude" />
                   </div>
                 </div>
               </div>
